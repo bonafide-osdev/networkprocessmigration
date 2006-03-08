@@ -1,0 +1,197 @@
+//              ---- syscalls.c ----
+// this source code (making up part the NPM kernel)
+// is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
+// this code is covered by the BGL (BFOS Global License)
+
+#include "all.h"
+#include "local.h"
+
+bool __attribute__((section("init"))) syscalls_init(void){
+	// we dont actualy do anything for init
+	return true;
+}
+
+pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
+	switch(id){
+		case 0: // balloc ( size )
+			return vus_alloc(a);
+			break;
+		case 1: // bunalloc ( address , size )
+			if( check_addr(a , b) ){
+				vus_free(a , b);
+			} else {
+				return false;
+			}
+			break;
+		case 2:;// palloc ( address , size )
+			pointer umem = vus_alloc(b);
+			if(grab_range( a , b )){
+				map_range( umem , a , b );
+				return umem;
+			} else {
+				vus_free( umem , b );
+				return 0;
+			}
+			break;
+		case 3: // virt_copy ( src , dest , size );
+			if( check_addr(a , c) && check_addr(b , c) ){
+				return map_vrange( b , a , c );
+			} else {
+				return false;
+			}
+			break;
+		case 4: // get_module_name ( index , name , name_length , module_size )
+			if( check_addr(b , c) && check_addr(d , sizeof(size_t)) ){
+				return module_details( a , b , c , d );
+			} else {
+				return false;
+			}
+			break;
+		case 5: // map_module ( index , address , size );
+			if( check_addr(b , c) ){
+				return module_map( a , b , c );
+			} else {
+			 	return false;
+			}
+			break;
+		case 6: // create_cap ( cap );
+			if( check_cap(a , ipc_cap_t) ){
+				return (pointer)cap_create_us( (cap_id) { a } );
+			} else {
+				return null;
+			}
+			break;
+		case 7: // give_cap ( cap , donation );
+			if( check_cap(a , ipc_cap_t) && check_cap(b , ipc_cap_t) ){
+				return cap_move( (cap_id){ b }, (cap_id){ a } ).id;
+			} else {
+				return null;
+			}
+			break;
+		case 8: // cap_destoy ( cap );
+			if( check_cap(a , any_cap_t) ){
+				return cap_destroy( (cap_id){ a } );
+			} else {
+				return false;
+			}
+			break;
+		case 9: // ipc_reply ( cap , message , size );
+			if( check_addr(b , c) && check_cap(a , ipc_cap_t) ){
+				return ipc_reply( (cap_id){ a } , b , c );
+			} else {
+				return false;
+			}
+			break;
+		case 10: // ipc_recv ( cap , message , size , block );
+			if( check_addr(b , c) && check_cap(a , ipc_cap_t) ){
+				return ipc_recv( (cap_id){ a } , b , c , d);
+			} else {
+			 	return false;
+			}
+			break;
+		case 11: // ipc_send ( cap , message , size );
+			if( check_addr(b , c) && check_cap(a , ipc_cap_t) ){
+				return ipc_send( (cap_id){ a } , b , c );
+			} else {
+				return false;
+			}
+			break;
+		case 12: // ipmm_create ( cap , size );
+			if( check_cap(a , ipc_cap_t) ){
+				return ipmm_create( (cap_id){ a } , b ).id;
+			} else {
+				return false;
+			}
+			break;
+		case 13: // ipmm_details( cap , addr , size , endian );
+			if( check_cap(a , ipc_cap_t) && check_addr(b , sizeof(pointer)) && check_addr(c , sizeof(size_t)) && check_addr(d, sizeof(bool)) ){
+				return ipmm_details( (cap_id){ a } , b , c , d );
+			} else {
+				return false;
+			}
+			break;
+		case 14: // ipmm_update ( cap );
+			if( check_cap(a , ipmm_cap_t) ){
+				return ipmm_update( (cap_id){ a } );
+			} else {
+				return false;
+			}
+			break;
+		case 15: // ipmm_destroy ( cap );
+			if( check_cap(a , ipmm_cap_t) ){
+				return ipmm_destroy( (cap_id){ a } );
+			}else{
+				return false;
+			}
+			break;
+		case 16: // thread_create ( start , stack );
+			if( ( check_addr(a , PAGE_SIZE) && check_addr(b , sizeof(pointer)) ) ){
+				return thread_create( a , b ).id;
+			} else {
+				return false;
+			}
+			break;
+		case 17: // thread_pause ( cap )
+			if( check_cap(a , thread_cap_t) ){
+				return thread_pause( (cap_id){ a } );
+			} else {
+				return false;
+			}
+			break;
+		case 18: // thread_resume( cap )
+			if( check_cap(a , thread_cap_t) ){
+				return thread_resume( (cap_id){ a } );
+			} else {
+				return false;
+			}
+			break;
+		case 19: // thread_sleep ( msec )
+			return thread_sleep( a );
+			break;
+		case 20: // thread_destroy_self ()
+			thread_delete_self();
+			break;
+		case 21: // thread_destroy( cap )
+			if( check_cap(a , thread_cap_t) ){
+				return thread_delete( (cap_id){ a } );
+			} else {
+				return false;
+			}
+			break;
+		case 22: // yield ( )
+			yield();
+			break;
+		case 23: // create_process( force_local , machine_type , size );
+			if( check_addr(b , c) ){
+				return process_create( a , b , c ).id;
+			} else {
+				return false;
+			}
+			break;
+		case 24: // process_map( cap , start , local , size );
+			if( check_cap(a , process_cap_t) && check_addr(b , d) && check_addr(c , d) ){
+				return process_map( (cap_id){ a } , b , c , d );
+			} else {
+				return false;
+			}
+		case 25: // process_thread_create( cap , start , stack );
+			if( check_cap(a , process_cap_t) && check_addr(b , PAGE_SIZE) && check_addr(c , sizeof(pointer)) ){
+				return process_thread_create( (cap_id){ a } , b, c );
+			} else {
+				return false;
+			}
+			break;
+		case 26: // grab_ioports( start , size );
+			return io_grab_ports( a , b );
+			break;
+		case 27: // release_ioports( start , size );
+			return io_release_ports( a , b );
+			break;
+		case 28: // wait_irq( irq );
+			return wait_irq( a );
+			break;
+		default: return false;
+			break;
+	}
+	return false;
+}

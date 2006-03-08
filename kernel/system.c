@@ -1,0 +1,23 @@
+//              ---- system.c ----
+// this source code (making up part the NPM kernel)
+// is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
+// this code is covered by the BGL (BFOS Global License)
+
+#include "all.h"
+
+system_t system;
+
+struct arch_cpu default_cpu;
+
+bool __attribute__((section("init"))) system_init(void){
+	system.memsize = 0x0; // no memory yet
+	system.memused = 0x0; // no memory used yet
+	system.process = NULL; // no processes
+	system.p_lock = initial_lock; // setup the process list lock
+	system.process_count = 0x0; // no processes
+	system.rcaps = NULL; // no captable
+	system.cpu_count = 0x1; // just the BP
+	system.cpu = &default_cpu; // install a temp cpu
+	system.cpu[0].current_t = NULL; // no thread is running
+	return init_system();
+};

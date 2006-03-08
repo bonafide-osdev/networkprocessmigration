@@ -1,0 +1,8 @@
+*.o
+*.d
+*.deps
+*.a
+*.bin
+*.elf
+*.map
+testapp/testapp

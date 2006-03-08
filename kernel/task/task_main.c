@@ -1,0 +1,57 @@
+//              ---- task_main.c ----
+// this source code (making up part the NPM kernel)
+// is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
+// this code is covered by the BGL (BFOS Global License)
+
+#include "all.h"
+#include "local.h"
+
+pointer kstack_list[9]; // 9 stacks to use (should handle at least 4 proc's successfully) (the 9th is from the spare one in next_kstack to start with)
+u8 kstack_usage; // which stacks are used/free
+
+pointer kstack_alloc(void){
+	int i=0;
+	while(kstack_usage & 1 << (i)) i++;
+	if(i < 8){
+		kstack_usage |= (1 << i);
+	}
+	return kstack_list[i];
+}
+
+void kstack_free(pointer addr){
+	int i;
+	for(i = 0; i < 9; i++){
+		if(kstack_list[i] == addr) break;
+	}
+	if(i < 8){
+		kstack_usage = kstack_usage & ~(1 << i);
+	}
+}
+
+bool __attribute__((section("init"))) task_init(void){
+	int i;
+	kstack_usage = 0; // no stacks used
+	for(i = 0; i < 8; i++){ // allocate and map all 8 stacks
+		kstack_list[i] = (pointer)valloc(PAGE_SIZE);
+		map_page((pointer)kstack_list[i], palloc(), WRITABLE | PRESENT);
+		kstack_list[i] += PAGE_SIZE - sizeof(pointer); // adjust to end of allocated area (stacks work backwards to normal memory)
+	}
+	kstack_list[8] = (pointer)next_kstack; // set it to the existing kstack
+	// setup the process tree (really should find a better way)
+	queues_init();
+	init_task();
+	return true;
+}
+
+// This is a hack. Oh well.
+void timer_interrupt(u8 irq) { // call me every 1/100th of a second
+	//debug("timer fired\n");
+	// put myself at the end of the queue (could get run again straight away)
+	if(running_thread() != NULL){
+		enqueue_thread(running_thread(), running_proc()->priority);
+	}
+	next_split_second();
+	sched_tick();
+	running_thread() = find_runnable();
+	thread_load(running_thread());
+}

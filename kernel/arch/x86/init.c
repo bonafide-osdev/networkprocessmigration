@@ -1,0 +1,109 @@
+//              ---- init.c ----
+// this source code (making up part the NPM kernel)
+// is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
+// this code is covered by the BGL (BFOS Global License)
+
+#include "all.h"
+#include "local.h"
+#include "int/local.h"
+
+bool __attribute__((section("init"))) init_system(void){
+	system.arch.ioapic_addr = 0x0;
+	system.arch.apic_addr = 0x0;
+	return true;
+}
+
+bool __attribute__((section("init"))) init_debug(void){
+	debug_serial();
+	return true;	
+}
+
+bool __attribute__((section("init"))) init_time(void){
+	static const u32 days_to_date[12] =
+	{
+/*		jan  feb  mar  apr  may  jun  jul  aug  sep  oct  nov  dec  */
+		0,
+		31,
+		31 + 28,
+		31 + 28 + 31,
+		31 + 28 + 31 + 30,
+		31 + 28 + 31 + 30 + 31,
+		31 + 28 + 31 + 30 + 31 + 30,
+		31 + 28 + 31 + 30 + 31 + 30 + 31,
+		31 + 28 + 31 + 30 + 31 + 30 + 31 + 31,
+		31 + 28 + 31 + 30 + 31 + 30 + 31 + 31 + 30,
+		31 + 28 + 31 + 30 + 31 + 30 + 31 + 31 + 30 + 31,
+		31 + 28 + 31 + 30 + 31 + 30 + 31 + 31 + 30 + 31 + 30
+	};
+
+	u32 temp;
+
+	system.time = 0;	
+	
+	temp = date_read(9)+2000;
+	system.time += (u64)temp*365*24*60*60*100;
+	
+	// leap year fix
+	system.time += (u64)((temp/4) - (temp/4) + (temp/400)) * 24 * 60 * 100;
+	
+	temp = (date_read(8)-1);
+	system.time += (u64)(days_to_date[temp])*24*60*60*100;
+	
+	temp = (date_read(7));
+	system.time += (u64)temp*24*60*60*100;
+	
+	temp = (date_read(4));
+	system.time += (u64)temp*60*60*100;
+	
+	temp = (date_read(2));
+	system.time += (u64)temp*60*100;
+	
+	temp = (date_read(0));
+	system.time += (u64)temp*100;
+	
+	return true;
+}
+
+bool __attribute__((section("init"))) init_int(void){
+	if(!idt_init()){
+		print("init_idt(): FAILED\n");
+		return false;
+	}
+	apic_init();
+	pic_init();
+	return true;
+}
+
+bool __attribute__((section("init"))) init_int_mm(void){
+	// Start up the PIC first, so we don't get interrupts from it
+	// that were triggered before we set the APIC up.
+	if (!pic_init()) {
+		print("init_pic(): FAILED\n");
+		return false;
+	}
+	if(!apic_init_mm()){
+		print("init_apic(): failed\n");
+		if(!pic_init()){
+			print("init_pic(): FAILED\n");
+			return false;
+		}else{
+			print("using pic instead\n");
+		}
+	}else{
+		if(!ioapic_init()){
+			print("init_ioapic(): failed");
+			if(!pic_init()){
+				print("init_pic(): FAILED\n");
+				return false;
+			}else{
+				print("using pic instead\n");
+			}
+		}
+	}
+	return true;
+}
+
+bool __attribute__((section("init"))) init_task(void){
+	set_kernel_irq(0, timer_interrupt); // capture interrupt 0 (the timer)
+	return true;
+}
