@@ -4,7 +4,8 @@
 // this code is covered by the BGL (BFOS Global License)
 
 // stuff used by syscalls.c
-#define check_addr(A , B) ( true )
+// (all of it has to be in the program's part of memory)
+bool check_addr(pointer address, size_t size);
 pointer vus_alloc(size_t size);
 void vus_free(pointer address, size_t size);
 bool grab_range(pointer address, size_t size);
@@ -24,6 +25,9 @@ bool mm_init(void);
 #define ACCESSED 0x20
 #define DIRTY 0x40
 
+void * read_cr3(void);
+void write_cr3(pointer *cr3);
+
 void *malloc(size_t size);
 void *valloc(size_t size);
 void free(pointer address);
@@ -35,9 +39,6 @@ pointer paddr_page(u32 virt);
 void change_page_flags(u32 virt, u16 mode);
 void copy_page(u32 dest, u32 src);
 pointer create_pd(void);
-
-void * read_cr3(void);
-void write_cr3(pointer *cr3);
 
 
 

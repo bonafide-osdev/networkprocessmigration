@@ -6,12 +6,3 @@
 #include "all.h"
 #include "local.h"
 
-bool map_range(pointer vaddress, pointer paddress , size_t size){
-	print("map_range: NOT IMPLEMENTED\n");
-	return false;
-}
-
-bool map_vrange(pointer vto, pointer vfrom, size_t size){
-	print("map_vrange: NOT IMPLEMENTED\n");
-	return false;
-}

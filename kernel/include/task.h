@@ -6,7 +6,7 @@
 struct thread {
 	// Thread information
 	bool empty;
-	
+	bool paused;
 	struct process * process; // what process i belong to
 
 	// Context information

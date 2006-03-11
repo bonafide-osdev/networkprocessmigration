@@ -109,6 +109,18 @@ struct cap *create_rcap(enum cap_type type){
 	return take_cap(system.rcaps, type);
 }
 
+bool cap_check(cap_id cap, int type){
+	struct cap_table *t = running_proc()->caps;
+	if(cap.split.index >= t->size){
+		return false;
+	}
+	struct cap *c = &t->table[cap.split.index];
+	if(c->id.id != cap.id || c->kernel.type == free_cap_t){
+		return false;
+	}
+	return type == any_cap_t || (int)c->kernel.type == type;
+}
+
 cap_id *cap_create_us( cap_id cap ){
 	print("cap_create_us: NOT IMPLEMENTED\n");
 	return (cap_id *)null;

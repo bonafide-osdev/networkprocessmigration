@@ -22,7 +22,7 @@ bool __attribute__((section("init"))) idt_init(void){
 
 	// We leave the IRQs to irq.c
 	// Syscall handlers can be called from user mode
-	for (i = 0x30; i <= 0x3F; i++)
+	for (i = 0x30; i <= 0x4F; i++)
 		idt_enable_user_mode(i);
 
 	// But these ones aren't syscalls
@@ -30,7 +30,7 @@ bool __attribute__((section("init"))) idt_init(void){
 	//idt_disable(0x39);
 	
 	// IPI to re-schedule
-	idt_enable_kernel_mode(0x40); 
+	idt_enable_kernel_mode(0x50); 
 	// Processor interrupts can only be called from kernel mode...
 	for (i = 0; i < 32; i++)
 		idt_enable_kernel_mode(i);
@@ -81,9 +81,13 @@ int interrupt_handler(void) {
 
 	
 	if(current_int >= 0x20 && current_int < 0x30){
+		if(current_int != 0x20){ // (the timer would swamp everything else)
+			print("irq %i\n",current_int - 0x20);
+		}
 		irq_handler(current_int - 0x20);
-	} else if(current_int >= 0x30 && current_int < 0x35){
-		curr_stack->eax = syscall_do(curr_stack->esi, curr_stack->eax, curr_stack->ebx, curr_stack->ecx, curr_stack->edx);
+	} else if(current_int >= 0x30 && current_int < 0x50){
+		print("syscall %i\n",current_int - 0x30);
+		curr_stack->eax = syscall_do(current_int - 0x30, curr_stack->eax, curr_stack->ebx, curr_stack->ecx, curr_stack->edx);
 	} else switch(current_int){
 		case 0xE:
 			pagefault_handler();

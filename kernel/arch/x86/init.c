@@ -105,5 +105,5 @@ bool __attribute__((section("init"))) init_int_mm(void){
 
 bool __attribute__((section("init"))) init_task(void){
 	set_kernel_irq(0, timer_interrupt); // capture interrupt 0 (the timer)
-	return true;
+	return init_tss();
 }

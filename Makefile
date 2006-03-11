@@ -7,14 +7,14 @@ C_CODE = $(addprefix kernel/, main.c debug.c system.c multiboot.c time.c \
 	int/int_main.c int/syscalls.c io/io_main.c \
 	ip/ip_main.c ip/ipc.c ip/ipmm.c cap/cap_main.c \
 	mm/mm_main.c mm/paging.c mm/phys.c mm/virt.c net/net_main.c) \
-	$(addprefix kernel/arch/$(ARCH)/, process.c init.c debug.c cmos.c paging.c \
+	$(addprefix kernel/arch/$(ARCH)/, process.c init.c debug.c cmos.c paging.c tss.c \
 	int/idt.c int/pic.c int/apic.c int/io_apic.c)
 ASM_CODE = $(addprefix kernel/arch/$(ARCH)/, start.s helpers.s locks.s int/handlers.s)
-CLEAN = kernel.bin kernel.elf kernel.elf.map
+CLEAN = testapp/testapp.o testapp/header.o kernel.bin kernel.elf kernel.elf.map
 
-all: kernel.bin
+all: kernel.bin testapp/testapp
 
-INSTALL_BINS = kernel.bin
+INSTALL_BINS = kernel.bin testapp/testapp
 INSTALL_LIBS =
 INSTALL_HEADERS =
 
@@ -31,3 +31,13 @@ kernel.elf: $(ALL_OBJS) kernel/link.ld
 kernel.bin: kernel.elf
 	@echo Making $(@)...
 	$(Q)$(OBJCOPY) -O binary $(<) $(@)
+
+# A program to test the kernel with (svn r935): a flat image, that starts with
+# a header to say where it goes
+testapp/testapp: testapp/header.o testapp/testapp.o testapp/user.ld
+	@echo Linking $(@)...
+	$(Q)$(LD) -T testapp/user.ld -o $(@) testapp/header.o testapp/testapp.o
+
+testapp/%.o: testapp/%.S
+	@echo Assembling $(<)...
+	$(Q)$(GCC) -c $(<) -o $(@)

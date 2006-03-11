@@ -5,6 +5,8 @@
 
 #include "all.h"
 
+struct multiboot *mb_info;
+
 bool module_details(pointer index, pointer name, size_t name_length, pointer module_size){
 	print("module_details: NOT IMPLEMENTED\n");
 	return false;

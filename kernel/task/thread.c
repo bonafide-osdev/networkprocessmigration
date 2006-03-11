@@ -7,22 +7,44 @@
 #include "local.h"
 
 cap_id thread_create( pointer start , pointer stack ){
-	print("thread_create: NOT IMPLEMENTED\n");
-	return (cap_id){ 0 };
+	return arch_thread_create(running_proc(), start, stack , true)->id;
 }
 
 bool process_thread_create( cap_id cap , pointer start , pointer stack ){
+	// if(cap == local){
+	//	arch_thread_create(cap.info.process , start , stack , true )
+	// } else {
+	//	send this message to the correct network system
+	// }
 	print("process_thread_create: NOT IMPLEMENTED\n");
 	return false;
 }
 
 bool thread_pause( cap_id cap ){
-	print("thread_pause: NOT IMPLEMENTED\n");
-	return false;
+	/* struct cap *c = &running_proc()->caps->table[cap.split.index];
+	if(c->kernel.type != thread_cap_t || c->id.split.version != cap.split.version){
+		print("CAP IS WRONG TYPE or VERSION\n");
+		release_lock(&system.p_lock);
+		release_lock(&running_proc()->lock);
+		return false; // bastard, this isnt a valid cap for this op
+	}*/
+	//running_proc()->caps->table[cap.split.index].info.thread->paused = true;
+	// also need to unschedule it
+	print("thread_pause: NOT FINISHED, THREAD NOT ACTUALLY PAUSED\n");
+	return true;
 }
 
 bool thread_resume( cap_id cap ){
-	print("thread_resume: NOT IMPLEMENTED\n");
+	//struct cap *c = &running_proc()->caps->table[cap.split.index];
+	/*if(c->kernel.type != thread_cap_t || c->id.split.version != cap.split.version){
+		print("CAP IS WRONG TYPE or VERSION\n");
+		release_lock(&system.p_lock);
+		release_lock(&running_proc()->lock);
+		return false; // bastard, this isnt a valid cap for this op
+	}*/
+	//running_proc()->caps->table[cap.split.index].info.thread->paused = false;
+	// also need to re-schedule it
+	print("thread_resume: NOT FINISHED, THREAD NOT ACTUALLY RESUMED\n");
 	return false;
 }
 

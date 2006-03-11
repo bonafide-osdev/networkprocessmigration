@@ -15,3 +15,6 @@ void * read_cr3(void);
 void write_cr3(pointer *cr3);
 void pagefault_handler(void);
 void touch_page_table(u32 virt, u16 mode);
+
+extern u32 tss_offset;
+bool init_tss(void);

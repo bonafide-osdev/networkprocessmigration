@@ -24,6 +24,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 			}
 			break;
 		case 2:;// palloc ( address , size )
+			// cant do this yet (bad pmm)
 			pointer umem = vus_alloc(b);
 			if(grab_range( a , b )){
 				map_range( umem , a , b );
@@ -83,7 +84,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 			}
 			break;
 		case 10: // ipc_recv ( cap , message , size , block );
-			if( check_addr(b , c) && check_cap(a , ipc_cap_t) ){
+			if( check_addr(b , c) && (a == 0 || check_cap(a , ipc_cap_t)) ){
 				return ipc_recv( (cap_id){ a } , b , c , d);
 			} else {
 			 	return false;
@@ -190,7 +191,9 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 		case 28: // wait_irq( irq );
 			return wait_irq( a );
 			break;
-		default: return false;
+		default: 
+			print("DIDNT understand %li\n",id);
+			return false;
 			break;
 	}
 	return false;

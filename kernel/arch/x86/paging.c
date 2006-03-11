@@ -141,7 +141,9 @@ void unmap_page(u32 virt){
 	u32 idx_table = (virt % 0x400000) / 0x1000;
 	if(!(*(page_table_address(idx_dir)) & PRESENT)){ // is there even a page table ?
 	}else{
-		pfree((*(page_address(idx_dir,idx_table))) & 0xFFFFF000);
+		if(*(page_address(idx_dir,idx_table)) & 0xFFFFF000){
+			pfree((*(page_address(idx_dir,idx_table))) & 0xFFFFF000);
+		}
 		*(page_address(idx_dir,idx_table)) = 0; // change the flags (ie its gone)
 		resetpg((u32 *)virt); // update the cache (probably should tell other processors about this too ....)
 	}
@@ -182,6 +184,29 @@ pointer create_pd(void){
 	return (pointer)page_directory;
 }
 
+bool map_range(pointer vaddress, pointer paddress , size_t size){
+	pointer i;
+	if(vaddress % PAGE_SIZE || paddress % PAGE_SIZE){
+		return false;
+	}
+	for(i = vaddress; i < (vaddress + size); i += PAGE_SIZE){
+		map_page(i , paddress + (i - vaddress), USER_MODE | WRITABLE | PRESENT);
+	} 
+	return true;
+}
+
+bool map_vrange(pointer vto, pointer vfrom, size_t size){
+	pointer i;
+	if(vto % PAGE_SIZE || vfrom % PAGE_SIZE){
+		return false;
+	}
+	for(i = vto; i < (vto + size); i += PAGE_SIZE){
+		(void)*(volatile char *)(vfrom + (i - vto)); // (page it in)
+		map_page(i , paddr_page(vfrom + (i - vto)) & 0xFFFFF000, USER_MODE | WRITABLE | PRESENT);
+	} 
+	return true;
+}
+
 void pagefault_handler(void){
 	u32 cr2 = (pointer)read_cr2();
 
@@ -203,7 +228,7 @@ void pagefault_handler(void){
 			map_page(cr2, page, WRITABLE | PRESENT);
 			// (reference counts start at 0, but the boot loader leaves
 			// things in memory)
-			__memset((void *)cr2, 0, 4096);
+			__memset((void *)cr2, 0, PAGE_SIZE);
 			pfree(page); // the mapping keeps it now
 		}
 		//__asm__ volatile("cli; hlt");

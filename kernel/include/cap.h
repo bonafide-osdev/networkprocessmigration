@@ -13,6 +13,8 @@ enum cap_type {
 	region_cap_t,
 	// An IPC target
 	ipc_cap_t,
+	// An IPMM target
+	ipmm_cap_t,
 	// An all-purpose clone of another cap
 	// (this is used for caps that don't know how to clone themselves,
 	// like everything apart from IPC)
@@ -61,7 +63,9 @@ struct cap_table {
 };
 
 // stuff used by syscalls.c
-#define check_cap(C , T) ( true )
+#define any_cap_t 0xFF
+#define check_cap(C , T) cap_check((cap_id){ C }, T)
+bool cap_check(cap_id cap, int type); // is there one with this id, of this type?
 cap_id *cap_create_us( cap_id cap );
 cap_id cap_move( cap_id cap_donate , cap_id cap_to );
 bool cap_destroy( cap_id cap );

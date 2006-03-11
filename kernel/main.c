@@ -9,7 +9,6 @@ pointer __attribute__((section("initdata"))) initial_stack[1024];
 pointer initial_stack2[1024];
 pointer * next_kstack = &initial_stack[1023];
 
-struct multiboot *mb_info;
 
 static void halt(void){
 	__asm__ volatile("cli ; hlt");
@@ -82,7 +81,7 @@ void entry(void){
 		write_cr3((u32 *)p->page_directory);
 		/* and here */
 		/* Should do address sanity checks, but blah.. */
-		print("image");
+		print("image\n");
 		unsigned int *image = (unsigned int *)mb_module->module_start;
 		if(image[0] == 0x12345678) {
 			/* We can load this */
@@ -114,7 +113,9 @@ void entry(void){
 	} else {
 		print("Not loading anything\n");
 	}
-		
+	while(1){
+		__asm__ volatile("sti; hlt");
+	}
 hlt:
 	halt();
 }

@@ -32,7 +32,7 @@ bool __attribute__((section("init")))  virt_init(void) {
 	vk_free2 = NULL;
 	release_lock(&vk_lock);
 	release_lock(&vus_lock);
-	vusmap = valloc(4096);
+	vusmap = valloc(PAGE_SIZE);
 	return true;
 }
 
@@ -235,6 +235,10 @@ static void vpage_ufree(unsigned long address){
 	long bitmap_number = page / 32;
 	long bitmap_index = page % 32;
 	vusmap[bitmap_number] = vusmap[bitmap_number] & ~(1 << bitmap_index);
+}
+
+bool check_addr(pointer address, size_t size){
+	return address > KERNEL_END && address < 0xFFC00000 && size <= 0xFFC00000 - address;
 }
 
 pointer vusalloc(size_t size){
