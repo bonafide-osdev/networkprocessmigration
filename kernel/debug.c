@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 
 static int l2str(unsigned char *dest, unsigned long num,unsigned short base) {
 	unsigned char j=0, i,r;
@@ -101,7 +101,7 @@ int sprintf(char * buffer, const char * format, ...)
 	return result;
 }
 
-static char format[1000];
+static char format[4096];
 
 void print(char const *string, ...){
 	int i;

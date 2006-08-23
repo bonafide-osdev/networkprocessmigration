@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 volatile u32 *local_apic = (u32 *)0; // base address of the local apic chip (in physical mem)
@@ -78,13 +78,13 @@ void apic_eoi(void){
 static void __attribute__((section("init"))) apic_setup_devs(void){
 	int i;
 	struct mp_config_table *mpc = (struct mp_config_table *)mp_config->mpc;
-	char *ptr;
+	u8 *ptr;
 	struct mp_ext_pe *mp_pe;
 	struct mp_ext_ioapic *mp_ioapic;
 	struct mp_ext_bus *mp_bus;
 	struct mp_ext_int *mp_extint;
 	print("There is %i entries\n",mp_config->mpc->num_entries);
-	ptr = (char *) ((u32) mpc + sizeof (struct mp_config_table));
+	ptr = (u8 *) ((u32) mpc + sizeof (struct mp_config_table));
 	system.arch.apic_addr = mpc->apic;
 	system.cpu_count = 1;
 
@@ -111,7 +111,7 @@ static void __attribute__((section("init"))) apic_setup_devs(void){
 	else
 		print("ISA bus is 0x%x\n", isa_bus);
 
-	ptr = (char *) ((u32) mpc + sizeof (struct mp_config_table));
+	ptr = (u8 *) ((u32) mpc + sizeof (struct mp_config_table));
 	for(i=0;i<mpc->num_entries;i++){
 		if(*ptr == 0){ // its a cpu entry
 			mp_pe = (struct mp_ext_pe *)ptr;
@@ -187,8 +187,8 @@ bool __attribute__((section("init"))) apic_init_mm(void){
 	}
 	// One for each apic_id there could be. (It's in use as soon as system.cpu
 	// points to it, even by the page faults that map its memory.)
-	struct arch_cpu *cpu = malloc(256 * sizeof(struct arch_cpu));
-	memset(cpu, 0, 256 * sizeof(struct arch_cpu));
+	arch_cpu_t *cpu = malloc(256 * sizeof(arch_cpu_t));
+	memset(cpu, 0, 256 * sizeof(arch_cpu_t));
 	cpu[my_cpu_id()] = system.cpu[my_cpu_id()];
 	system.cpu = cpu;
 	temp = (pointer)local_apic;

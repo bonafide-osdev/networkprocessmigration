@@ -3,11 +3,11 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 
 system_t system;
 
-struct arch_cpu default_cpu;
+arch_cpu_t default_cpu;
 
 bool __attribute__((section("init"))) system_init(void){
 	system.memsize = 0x0; // no memory yet

@@ -5,4 +5,4 @@
 
 bool queues_init(void);
 void sched_tick(void);
-struct thread *find_runnable(void);
+thread_t *find_runnable(void);

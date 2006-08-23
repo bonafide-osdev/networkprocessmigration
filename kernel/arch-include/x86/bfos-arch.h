@@ -1,26 +1,27 @@
-//              ---- arch.h ----
+//              ---- bfos-arch.h ----
 // this source code (making up part the NPM kernel)
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "arch-init.h"
+#include "bfos-arch-init.h"
 
-struct arch_cpu {
-	struct thread *current_t; // what (struct thread *) is running
-	struct task_stack *stack; // used in idt so we can access the stack
+typedef struct arch_cpu_s {
+	struct thread_s *current_t; // what thread is running
+	struct task_stack_s *stack; // used in idt so we can access the stack
 	u8 interrupt; // the interrupt number that got us here
 	u8 apic_id; // now i can call you (returned by my_cpu_id())
-	struct tss *tsspoint; // pointer to the TSS
-};
+	struct tss_s *tsspoint; // pointer to the TSS
+	bool switch_thread; // whether to switch threads when the interrupt's dealt with
+} arch_cpu_t;
 
-struct arch_sys {
+typedef struct arch_sys_s {
 	u32 apic_addr; // the mem location of the apic
 	u32 ioapic_addr; // the mem location of the io-apic
-};
+} arch_sys_t;
 	
 #define tsspoint system.cpu[my_cpu_id()].tsspoint
 
-struct task_stack {
+typedef struct task_stack_s {
 	// This is a little task stack. The things here are what get
 	// pushed on by the interrupt handlers.
 
@@ -54,9 +55,9 @@ struct task_stack {
 
 	// The end of the structure
 	unsigned long end;
-};
+} task_stack_t;
 
-struct tss{
+typedef struct tss_s {
 	unsigned long prev;
 	unsigned long esp0;
 	unsigned long ss0;
@@ -84,7 +85,7 @@ struct tss{
 	unsigned long LDT;
 	unsigned short trap;
   unsigned short IO_map;
-};
+} tss_t;
 
 typedef struct{
 	unsigned short limit1;
@@ -96,3 +97,19 @@ typedef struct{
 } __attribute__ ((packed)) gdt_descriptor;
 
 extern gdt_descriptor tss_area[256];
+
+void init_idt_asm(void);
+#define idt_enable_user_mode(i) idt_set_permissions(i, 0xE)
+#define idt_enable_kernel_mode(i) idt_set_permissions(i, 0x8)
+void idt_set_permissions(int i, int perm);
+
+#define PAGE_SIZE 4096
+#define PAGE_MASK 0xFFFFF000
+
+#define KERNEL_END (0x8000000-1)
+#define KERNEL_START 0x100000
+#define PHYS_MEM_INFO 0x7800000
+#define VIRT_MEM_INFO 0x7400000
+
+#define PMM_REFCOUNT_BASE PHYS_MEM_INFO
+#define PMM_STACK_TOP 0x8000000-4

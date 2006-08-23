@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 static void set_tss(void * tss, unsigned processor) {
@@ -21,7 +21,7 @@ static void load_tss(unsigned processor) {
 }
 
 bool __attribute__((section("init"))) init_tss(void){
-	tsspoint = (struct tss *)valloc(4096*3);
+	tsspoint = (tss_t *)valloc(4096*3);
 	map_page((pointer)tsspoint, palloc(), WRITABLE | PRESENT);
 	map_page(((pointer)tsspoint)+0x1000, palloc(), WRITABLE | PRESENT);
 	map_page(((pointer)tsspoint)+0x2000, palloc(), WRITABLE | PRESENT);

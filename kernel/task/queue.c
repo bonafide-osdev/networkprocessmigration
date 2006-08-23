@@ -3,12 +3,12 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
-static struct thread *thread_q[finished_never + 1];
-static struct thread *sleep_q;
-static struct thread *wait_ipc;
+static thread_t *thread_q[finished_never + 1];
+static thread_t *sleep_q;
+static thread_t *wait_ipc;
 
 bool __attribute__((section("init"))) queues_init(void){
 	int i;
@@ -21,8 +21,8 @@ bool __attribute__((section("init"))) queues_init(void){
 	return true;
 }
 
-bool enqueue_thread(struct thread *t, enum proc_priority pir){
-	struct thread *n = thread_q[pir];
+bool enqueue_thread(thread_t *t, enum proc_priority pir){
+	thread_t *n = thread_q[pir];
 	if(n == NULL){
 		thread_q[pir] = t;
 		t->next = NULL;
@@ -36,12 +36,11 @@ bool enqueue_thread(struct thread *t, enum proc_priority pir){
 	return true;
 }
 
-struct thread *find_runnable(void){
+thread_t *find_runnable(void){
 	int i = 0;
-	struct thread *t;
+	thread_t *t;
 	while(i <= finished_never && thread_q[i] == NULL) i++;
 	if(i > finished_never){
-		print("find_runnable: NONE, nothing is runnable\n");
 		return NULL;
 	}else{
 		t = thread_q[i];
@@ -58,8 +57,8 @@ void sched_tick(void){ // one tick goes by
 	// until we get to the end. Then sleep_q contains the
 	// threads which we didn't wake up.
 	
-	struct thread * t;
-	struct thread * n = NULL;
+	thread_t * t;
+	thread_t * n = NULL;
 	if(sleep_q == NULL){
 		return;
 	}

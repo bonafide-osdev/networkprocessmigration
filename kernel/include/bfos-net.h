@@ -1,12 +1,11 @@
-//              ---- time.h ----
+//              ---- bfos-net.h ----
 // this source code (making up part the NPM kernel)
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-typedef u64 time_t;
+typedef u32 net_id;
 
-void next_split_second(void);
+#define BADHOST 0x0
+#define ALLHOST 0xFFFFFFFF
 
-#define get_time() system.time
-
-bool time_init(void);
+net_id better_host(void);

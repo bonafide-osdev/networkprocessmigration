@@ -3,15 +3,15 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 bool io_grab_ports( pointer start , size_t size ){
-	print("io_grab_ports: NOT IMPLEMENTED\n");
+	print("io_grab_ports: NOT IMPLEMENTED (0x%lx, 0x%lx)\n", start, size);
 	return false;
 }
 
 bool io_release_ports( pointer start , size_t size ){
-	print("io_release_ports: NOT IMPLEMENTED\n");
+	print("io_release_ports: NOT IMPLEMENTED (0x%lx, 0x%lx)\n", start, size);
 	return false;
 }

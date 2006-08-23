@@ -3,111 +3,150 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
-// Put data in the buffer at the other end of c (both ends are locked)
-static size_t ipc_put(struct cap *c, pointer out, size_t sout){
-	struct ipc_buffer *buff = &c->info.ipc.p->caps->table[c->info.ipc.cid.split.index].info.ipc.buff;
-	if(sout == 0 || sout > buff->msize || buff->size > buff->msize - sout){
-		print("OTHER END CANT HANDLE THIS\n");
-		return 0; // its not gonna fit
+ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
+	ipc_cap_object_t *ico = malloc(sizeof(ipc_cap_object_t));
+	if(ico == NULL){
+		return NULL;
 	}
-	pointer *data = malloc(buff->size + sout);
-	if(data == NULL){
-		print("NO MEMORY FOR THIS\n");
-		return 0;
+	ico->dual_object = false; // (there's no network yet)
+	ico->lock = initial_lock;
+	for(int i = 0; i < 2; i++){
+		ico->buffer[i] = malloc(IPC_SIZE);
+		ico->buff_size[i] = 0; // nothing is used yet
+		ico->buff_msize[i] = IPC_SIZE;
+		ico->proc[i] = proc[i];
+		ico->thread[i] = NULL;
+		ico->cap[i] = caps[i];
 	}
-	if(buff->size > 0){ // keep what's already waiting
-		memcpy(data, buff->data, buff->size);
-		free((pointer)buff->data);
+	if(ico->buffer[0] == NULL || ico->buffer[1] == NULL){
+		for(int i = 0; i < 2; i++){
+			if(ico->buffer[i] != NULL){
+				free((pointer)ico->buffer[i]);
+			}
+		}
+		free((pointer)ico);
+		return NULL;
 	}
-	memcpy((void *)((pointer)data + buff->size), (void *)out, sout);
-	buff->data = data;
-	buff->size += sout;
-	print("SUCCESS\n");
-	return sout;
+	return ico;
+}
+
+int ipc_object_end( ipc_cap_object_t *ico , process_t *p , cap_id cap ){
+	for(int i = 0; i < 2; i++){
+		// (the ids alone can be the same, in two processes)
+		if(ico->proc[i] == p && ico->cap[i].id == cap.id){
+			return i;
+		}
+	}
+	return -1;
+}
+
+// (with system.p_lock)
+void ipc_object_close( ipc_cap_object_t *ico , int side ){
+	while(grab_lock(&ico->lock)) ;
+	ico->proc[side] = NULL;
+	ico->thread[side] = NULL;
+	ico->buff_size[side] = 0; // (what it sent can still be received)
+	if(ico->proc[!side] == NULL){
+		free((pointer)ico->buffer[0]);
+		free((pointer)ico->buffer[1]);
+		free((pointer)ico);
+		return;
+	}
+	release_lock(&ico->lock);
+}
+
+// The object of one of our IPC caps, locked, and which end we are. NULL if it
+// isn't a cap for this
+static ipc_cap_object_t *ipc_grab_object(cap_id cap, int *me){
+	process_t *p = running_proc();
+	ipc_cap_object_t *ico = NULL;
+	while(grab_lock(&system.p_lock)) ;
+	if(cap.split.index < p->caps->size){
+		cap_t *c = &p->caps->table[cap.split.index];
+		if(c->kernel.type == ipc_cap_t && c->id.id == cap.id){
+			ico = c->info.ico;
+			while(grab_lock(&ico->lock)) ;
+			*me = ipc_object_end(ico, p, cap);
+		}
+	}
+	release_lock(&system.p_lock);
+	return ico;
 }
 
 bool ipc_reply(cap_id cap , pointer out, size_t sout){
-	struct process *us = running_proc();
-	while(grab_lock(&system.p_lock)) ;
-	while(grab_lock(&us->lock)) ;
-	struct cap *c = &us->caps->table[cap.split.index];
-	if(cap.split.index >= us->caps->size || c->kernel.type != ipc_cap_t || c->id.split.version != cap.split.version){
+	int me;
+	bool ret = false;
+	ipc_cap_object_t *ico = ipc_grab_object(cap, &me);
+	if(ico == NULL){
 		print("CAP IS WRONG TYPE or VERSION\n");
-		release_lock(&us->lock);
-		release_lock(&system.p_lock);
-		return 0; // this isnt a valid cap for this op
+		return false; // this isnt a valid cap for this op
 	}
-	struct process *them = c->info.ipc.p;
-	if(them != us){
-		while(grab_lock(&them->lock)) ;
+	int other = !me;
+	if(ico->proc[other] == NULL){
+		print("OTHER END IS GONE\n");
+	}else if(sout == 0 || sout > ico->buff_msize[other] - ico->buff_size[other]){
+		print("OTHER END CANT HANDLE THIS\n"); // its not gonna fit
+	}else{
+		// after what's already waiting
+		memcpy((u8 *)ico->buffer[other] + ico->buff_size[other], (void *)out, sout);
+		ico->buff_size[other] += sout;
+		ret = true;
 	}
-	release_lock(&system.p_lock);
-	bool ret = (ipc_put(c, out, sout) != 0);
-	if(them != us){
-		release_lock(&them->lock);
-	}
-	release_lock(&us->lock);
+	release_lock(&ico->lock);
 	return ret;
 }
 
-// (our process is locked)
-static size_t ipc_take(cap_id c, pointer in, size_t sin){
-	struct cap_table *caps = running_proc()->caps;
-	struct cap *cap;
-	u32 i;
-	if(c.id == 0){
-		// lets look for ANY data we can recv
-		i = 0;
-		while(i < caps->size && (caps->table[i].kernel.type != ipc_cap_t || caps->table[i].info.ipc.buff.size == 0)){
-			i++;
-		}
-		if(i >= caps->size){
-			return 0;
-		}
-		cap = &caps->table[i];
-	}else{
-		if(c.split.index >= caps->size){
-			return 0; // index too high
-		}
-		cap = &caps->table[c.split.index];
-		if(cap->kernel.type != ipc_cap_t || cap->id.split.version != c.split.version){
-			return 0; // this isnt a valid cap for this op
-		}
-		if(cap->info.ipc.buff.size == 0){
-			return 0;
-		}
-	}
-	// we have a winner
-	struct ipc_buffer *buff = &cap->info.ipc.buff;
-	size_t len = (sin > buff->size) ? buff->size : sin;
-	memcpy((void *)in, buff->data, len);
-	buff->size -= len;
-	if(buff->size == 0){
-		free((pointer)buff->data);
-		buff->data = NULL;
-	}else{ // move the rest to the front
-		u8 *data = (u8 *)buff->data;
-		for(i = 0; i < buff->size; i++){
-			data[i] = data[i + len];
-		}
-	}
-	return len;
-}
-
-size_t ipc_recv(cap_id c, pointer in, size_t sin, bool block){
-	// (we are meant to wait here if block is set and there is nothing yet)
+// The first of our caps that has something to receive, or 0
+static cap_id ipc_find_data(void){
+	process_t *p = running_proc();
+	cap_id found = { 0 };
 	while(grab_lock(&system.p_lock)) ;
-	while(grab_lock(&running_proc()->lock)) ;
+	for(u32 i = 0; i < p->caps->size && found.id == 0; i++){
+		cap_t *c = &p->caps->table[i];
+		if(c->kernel.type == ipc_cap_t && c->info.ico->buff_size[ipc_object_end(c->info.ico, p, c->id)] > 0){
+			found = c->id;
+		}
+	}
 	release_lock(&system.p_lock);
-	size_t len = ipc_take(c, in, sin);
-	release_lock(&running_proc()->lock);
+	return found;
+}
+
+size_t ipc_recv(cap_id *c, pointer in, size_t sin, bool block){
+	// (we are meant to wait here if block is set and there is nothing yet)
+	size_t len = 0;
+	int me;
+	cap_id cap = *c;
+	if(cap.id == 0){ // lets look for ANY data we can recv
+		cap = ipc_find_data();
+	}
+	ipc_cap_object_t *ico = ipc_grab_object(cap, &me);
+	if(ico != NULL){
+		u8 *data = ico->buffer[me];
+		len = (sin > ico->buff_size[me]) ? ico->buff_size[me] : sin;
+		if(len > 0){
+			memcpy((void *)in, data, len);
+			ico->buff_size[me] -= len;
+			for(size_t i = 0; i < ico->buff_size[me]; i++){ // move the rest to the front
+				data[i] = data[i + len];
+			}
+		}
+		release_lock(&ico->lock);
+	}
+	if(len == 0){
+		switch_threads = true; // let someone else run, who might send something
+	}else{
+		*c = cap;
+	}
 	return len;
 }
 
+// Send a message, and get the answer in its place
 size_t ipc_send( cap_id cap , pointer message , size_t size ){
-	print("ipc_send: NOT IMPLEMENTED\n");
-	return false;
+	if(!ipc_reply(cap, message, size)){
+		return 0;
+	}
+	return ipc_recv(&cap, message, size, true);
 }

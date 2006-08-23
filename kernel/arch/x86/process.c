@@ -3,10 +3,10 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
-void thread_load(struct thread *t){
+void thread_load(thread_t *t){
 	if(t == NULL){ // nothing else to run: carry on with what was interrupted
 		return;
 	}
@@ -15,19 +15,19 @@ void thread_load(struct thread *t){
 	}
 	tsspoint->esp0 = (pointer)(&t->kernel_stack.end);
 	if(t->process->kernel){
-		curr_stack = (struct task_stack *)((u32)t->user_stack - 4);
+		curr_stack = (task_stack_t *)((u32)t->user_stack - 4);
 	}else{
-		curr_stack = (struct task_stack *)((u32)&t->kernel_stack);
+		curr_stack = (task_stack_t *)((u32)&t->kernel_stack);
 	}
 }
 
-struct process *arch_process_create(bool kernel){
+process_t *arch_process_create(bool kernel){
 	int i;
 	int slot;
 	while(grab_lock(&system.p_lock)) ;
 	slot = system.process_count;
 	// make room for it in the list
-	struct process **old_list = system.process, **new_list = malloc(sizeof(struct process *) * (slot + 1));
+	process_t **old_list = system.process, **new_list = malloc(sizeof(process_t *) * (slot + 1));
 	for(i = 0; i < slot; i++){
 		new_list[i] = old_list[i];
 	}
@@ -36,10 +36,10 @@ struct process *arch_process_create(bool kernel){
 		free((pointer)old_list);
 	}
 	system.process_count++;
-	process_at(slot) = malloc(sizeof(struct process));
+	process_at(slot) = malloc(sizeof(process_t));
 	process_at(slot)->thread = NULL; // no threads
 	process_at(slot)->priority = finished_soon; // default
-	process_at(slot)->caps = create_captable(); // setup a cap_table (a page of them)
+	process_at(slot)->caps = cap_create_table(); // setup a cap_table (a page of them)
 	process_at(slot)->rtc = 0; // no threads yet
 	process_at(slot)->page_faults = 0; // no page faults yet
 	process_at(slot)->pages = 0; // no pages yet
@@ -65,21 +65,24 @@ struct process *arch_process_create(bool kernel){
 	return process_at(slot);
 }
 
-struct cap *arch_thread_create(struct process *p, pointer start, pointer stack, bool real_thread){
+cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_thread){
 	unsigned int i = 0;
+	if(p == NULL){
+		return NULL;
+	}
 	while(grab_lock(&system.p_lock)) ;
 	while(grab_lock(&p->lock)) ;
 	release_lock(&system.p_lock);
 	print("expanding p->thread\n");
-	struct thread **temp = p->thread;
-	p->thread = malloc(sizeof(struct thread *) * (p->rtc + 1));
+	thread_t **temp = p->thread;
+	p->thread = malloc(sizeof(thread_t *) * (p->rtc + 1));
 	if (temp) {
 		for(i = 0; i < p->rtc; i++){ // copy the old threads into the new list
 			p->thread[i] = temp[i];
 		}
 		free((pointer)temp);
 	}
-	struct thread *t = p->thread[p->rtc] = malloc(sizeof(struct thread));
+	thread_t *t = p->thread[p->rtc] = malloc(sizeof(thread_t));
 	p->rtc++;
 	t->empty = false;
 	t->process = p;
@@ -89,7 +92,7 @@ struct cap *arch_thread_create(struct process *p, pointer start, pointer stack, 
 	print("new thread is at 0x%lx (%li)\n",(pointer)t,(p->rtc-1));
 
 	if(p->kernel){
-#define r(X) ((struct task_stack *)(t->user_stack - sizeof(struct task_stack)))->X
+#define r(X) ((task_stack_t *)(t->user_stack - sizeof(task_stack_t)))->X
 		r(cs) = 0x08;
 		r(ds) = 0x10;
 		r(es) = 0x10;
@@ -99,7 +102,7 @@ struct cap *arch_thread_create(struct process *p, pointer start, pointer stack, 
 		r(eip) = start;
 		r(esp) = stack;
 #undef r
-	t->user_stack = t->user_stack - sizeof(struct task_stack) + 4;
+	t->user_stack = t->user_stack - sizeof(task_stack_t) + 4;
 	}else if (real_thread) {
 #define r(X) t->kernel_stack.X
 		r(cs) = 0x1b;
@@ -115,14 +118,50 @@ struct cap *arch_thread_create(struct process *p, pointer start, pointer stack, 
 	}
 	pointer t_t = (pointer)running_thread();
 	running_thread() = t;
-	struct cap *c = create_cap(thread_cap_t);
+	cap_t *c = cap_create(thread_cap_t);
 	c->info.thread = t;
 	atomic_inc(&c->k_ref_count);
-	running_thread() = (struct thread *)t_t;
+	running_thread() = (thread_t *)t_t;
 	release_lock(&p->lock);
 	if(real_thread){
 		enqueue_thread(t, p->priority);
 	}
 	print("thread(0x%lx, 0x%lx, %s)\n",start,stack,(real_thread) ? "true" : "false");
 	return c;
+}
+
+void arch_thread_delete(thread_t *t){
+	process_t *p = t->process;
+	size_t i = 0;
+	while(grab_lock(&system.p_lock)) ;
+	while(grab_lock(&p->lock)) ;
+	release_lock(&system.p_lock);
+	cap_delete_thread(p, t);
+	while(i < p->rtc && p->thread[i] != t) i++;
+	if(i < p->rtc){ // take it out of the list
+		p->rtc--;
+		for(; i < p->rtc; i++){
+			p->thread[i] = p->thread[i + 1];
+		}
+	}
+	release_lock(&p->lock);
+	free((pointer)t);
+}
+
+static void idle(void){
+	while(1){
+		__asm__ volatile("sti; hlt");
+	}
+}
+
+void arch_idle(void){
+	// (nothing on it is needed once it's interrupted by something to do)
+	static struct { u32 space[1024]; task_stack_t start; } idle_stack;
+	task_stack_t *s = &idle_stack.start;
+	s->cs = 0x08;
+	s->ds = s->es = s->fs = s->gs = 0x10;
+	s->ebp = 0; // (the end of a backtrace)
+	s->eflags = 0x202;
+	s->eip = (pointer)idle;
+	curr_stack = s;
 }

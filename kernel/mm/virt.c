@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 u32 vk_master; // divide the 128meg address space into 32 blocks (ie 4meg)
@@ -241,8 +241,8 @@ bool check_addr(pointer address, size_t size){
 	return address > KERNEL_END && address < 0xFFC00000 && size <= 0xFFC00000 - address;
 }
 
-pointer vusalloc(size_t size){
-	if(running_thread() == NULL){
+pointer vus_alloc(size_t size){
+	if(running_thread() == NULL || size == 0 || size > 0x1000000){
 		// bail
 		return 0;
 	}
@@ -252,48 +252,37 @@ pointer vusalloc(size_t size){
 	map_page((pointer)vusmap, running_proc()->vmc_page, WRITABLE | PRESENT);
 	int i = 32;
 	int t = 0;
-	if(size <= 131072){
-		while(vusmap[i] == 0xFFFFFFFF){
+	int blocks = (size <= 131072) ? 0 : (size + 0x3FFFFF) / 0x400000;
+	if(blocks == 0){
+		while(i < 1024 && vusmap[i] == 0xFFFFFFFF){
 			i++;
 		}
-		while(vusmap[i] & (1 << (t))){
+		while(i < 1024 && (vusmap[i] & (1UL << (t)))){
 			t++;
 		}
+	}else{
+		// look for this many free 4meg blocks in a row
+		for(int found = 0; i + found < 1024 && found < blocks; ){
+			if(vusmap[i + found] == 0){
+				found++;
+			}else{
+				i += found + 1;
+				found = 0;
+			}
+		}
+	}
+	if(i + blocks > 1024 || i == 1024){
+		release_lock(&vus_lock);
+		return 0; // it's all in use
+	}
+	if(blocks == 0){
 		print( "found [%i].%i\n",i,t);
 		vunfree_upage(((pointer)i * 32 + t)*131072);
 	}else{
-		if(size <= 0x400000){
-			while(vusmap[i] != 0x00){ // look for a 4meg block
-				i++;
-			}
-			print( "found 4meg @ [%i]\n",i);
-			vusmap[i] = 0xFFFFFFFF;
-		}else if(size <= 0x800000){
-			while(vusmap[i] != 0x00 || vusmap[i+1] != 0x00){ // look for an 8meg block
-				i++;
-			}
-			print( "found 8meg @ [%i]\n",i);
-			vusmap[i] = 0xFFFFFFFF;
-			vusmap[i+1] = 0xFFFFFFFF;
-		}else if(size <= 0xb00000){
-			while(vusmap[i] != 0x00 || vusmap[i+1] != 0x00 || vusmap[i+2] != 0x00){ // look for a 12meg block
-				i++;
-			}
-			print( "found 12meg @ [%i]\n",i);
-			vusmap[i] = 0xFFFFFFFF;
-			vusmap[i+1] = 0xFFFFFFFF;
-			vusmap[i+2] = 0xFFFFFFFF;
-		}else if(size <= 0x1000000){
-			while(vusmap[i] != 0x00 || vusmap[i+1] != 0x00 || vusmap[i+2] != 0x00 || vusmap[i+3] != 0x00){ // look for a 16meg block
-				i++;
-			}
-			print( "found 16meg @ [%i]\n",i);
-			vusmap[i] = 0xFFFFFFFF;
-			vusmap[i+1] = 0xFFFFFFFF;
-			vusmap[i+2] = 0xFFFFFFFF;
-			vusmap[i+3] = 0xFFFFFFFF;
+		print( "found %imeg @ [%i]\n",blocks * 4,i);
+		for(int k = 0; k < blocks; k++){
+			vusmap[i + k] = 0xFFFFFFFF;
 		}
-			
 	}
 	release_lock(&vus_lock);
 	return (((pointer)i * 32 + t) * 131072);
@@ -309,14 +298,11 @@ bool vus_falloc(pointer start, size_t size){
 	print( "VMS: user lock taken\n");
 	map_page((pointer)vusmap, running_proc()->vmc_page, WRITABLE | PRESENT);
 	pointer i;
-	for(i = start; i < (start + size); i+= 131072){
+	for(i = start - start % 131072; i < (start + size); i+= 131072){
 		vunfree_upage(i);
 	}
 	release_lock(&vus_lock);		
 	return true;
-}
-pointer vus_alloc(size_t size){
-	return vusalloc(size);
 }
 
 void vus_free(pointer address, size_t size){
@@ -329,8 +315,19 @@ void vus_free(pointer address, size_t size){
 	// bugger someone else beat us too it
 	print( "VMS: user lock taken\n");
 	map_page((pointer)vusmap, running_proc()->vmc_page, WRITABLE | PRESENT);
-	for(i = address; i < (address + size); i += 131072){
+	if(size > 131072 && address % 0x400000 == 0){
+		// vus_alloc gave it whole 4meg blocks
+		size = (size + 0x3FFFFF) & ~0x3FFFFF;
+	}
+	for(i = address - address % 131072; i < (address + size); i += 131072){
 		vpage_ufree(i);
+		// (or whoever allocates it next finds this in it, still shared
+		// with any other process that has it mapped)
+		for(pointer j = i; j < i + 131072; j += PAGE_SIZE){
+			if(paddr_page(j) & PRESENT){
+				unmap_page(j);
+			}
+		}
 	}
 	release_lock(&vus_lock);
 }

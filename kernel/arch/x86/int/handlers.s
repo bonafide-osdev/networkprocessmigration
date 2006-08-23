@@ -19,7 +19,6 @@ global exit_from_kernel
 global trash_idt
 global syscall_return
 
-extern stack_addr
 extern kstack_lock
 extern next_kstack
 extern interrupt_handler
@@ -61,25 +60,24 @@ end_wait_kstack:
 	mov ds,ax
 	mov es,ax
 
-	; save the current stacks address (and preserve the stack)
-	mov [stack_addr], esp
 	; wait for a kernel stack to become avaliable
 	call do_wait_kstack
 	; load the kernel stack
+	mov eax, esp
 	mov esp, [next_kstack]
+	; interrupt_handler's parameter: where the task's state is
+	push eax
 
 %endmacro
 
-; And this one switches back to the task stack
+; And this one switches back to a task stack: the one interrupt_handler
+; returned
 %macro restore_state 0
-	; Don't save the kstack if the kernel doesn't want us to.
-	test eax, eax
-	jz .return
 	; save this stacks address back into the system
+	add esp, 4
 	mov [next_kstack], esp
-.return:
 	; load the old esp
-	mov esp, [stack_addr]
+	mov esp, eax
 
 	; unlock the kstack
 	mov eax, 0

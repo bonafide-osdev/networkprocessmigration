@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 u32 *kernel_pd = 0x0;
@@ -213,12 +213,28 @@ void pagefault_handler(void){
 	// Get the page that the faulting address is on
 	cr2 -= cr2 % 4096;
 
-	if(cr2 >= 0x8000000 && cr2 < 0xFFC00000){
+	if(cr2 == 0){ // someone used a NULL pointer
+		print("PF @ 0x%lx { 0x%lx in 0x%p }\n", (pointer)read_cr2(), curr_stack->eip, (void *)running_thread());
+		do_print();
+		fail();
+	}else if(cr2 >= 0x8000000 && cr2 < 0xFFC00000){
 		// can easily map the page, cause its just user mode r/w
 		//print("PF: @ 0x%lx (0x%lx) { %p }\n",cr2,paddr_page(cr2),running_thread());
-		vus_falloc(cr2, 4096);
-		map_page(cr2,palloc(), USER_MODE | WRITABLE | PRESENT);
-		__memset((void *)cr2, 0, 4096);
+		pointer old = paddr_page(cr2), page = palloc();
+		if(old & PRESENT){
+			// written to, but it isn't writable: part of a module (see
+			// module_map). Give the process its own copy
+			pointer *copy = valloc(PAGE_SIZE);
+			map_page((pointer)copy, page, WRITABLE | PRESENT);
+			memcpy(copy, (void *)cr2, PAGE_SIZE);
+			map_page(cr2, page, USER_MODE | WRITABLE | PRESENT);
+			free((pointer)copy);
+		}else{
+			vus_falloc(cr2, PAGE_SIZE);
+			map_page(cr2, page, USER_MODE | WRITABLE | PRESENT);
+			__memset((void *)cr2, 0, PAGE_SIZE);
+		}
+		pfree(page); // the mapping keeps it now
 	}else{
 		//print("PF: failed to fix 0x%x (0x%x) in %x:%x (%s) at %x (%x)\n",cr2,paddr_page(cr2), running_pt.pid, running_pt.tid, running_proc()->cap.name,
 //running_thread()->kernel_stack.eip, paddr_page(running_thread()->kernel_stack.eip));

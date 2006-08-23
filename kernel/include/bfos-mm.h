@@ -1,4 +1,4 @@
-//              ---- mm.h ----
+//              ---- bfos-mm.h ----
 // this source code (making up part the NPM kernel)
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
@@ -31,7 +31,6 @@ void write_cr3(pointer *cr3);
 void *malloc(size_t size);
 void *valloc(size_t size);
 void free(pointer address);
-pointer vusalloc(size_t size);
 bool vus_falloc(pointer start, size_t size);
 bool map_page(pointer virt, pointer phys, pointer flags);
 void unmap_page(u32 virt);

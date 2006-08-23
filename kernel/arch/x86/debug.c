@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 static int serial_port = 0x3F8; /* Default = COM1 */
@@ -40,5 +40,58 @@ void debug_char(char c){
 	if(serial_port) {
 		serial_out(c);
 		if (c == '\n') serial_out('\r');
+	}
+}
+
+// The kernel's functions, in order of address (made by ksyms.awk)
+struct ksym {
+	pointer address;
+	const char *name;
+};
+extern const struct ksym ksyms[];
+
+// The function an address is in, and how far into it
+const char *ksyms_getsym(pointer address, size_t *offset)
+{
+	const char *name = "?";
+	*offset = 0;
+	for(size_t i = 0; ksyms[i].address != 0 && ksyms[i].address <= address; i++) {
+		name = ksyms[i].name;
+		*offset = address - ksyms[i].address;
+	}
+	return name;
+}
+
+struct frame {
+	struct frame *ebp;
+	pointer ret;
+	pointer arg[3]; // (if it has that many)
+};
+
+static bool is_frame(const struct frame *f)
+{
+	pointer p = (pointer)f;
+	return p >= KERNEL_START && p < KERNEL_END - sizeof(struct frame) && p % sizeof(pointer) == 0 && (paddr_page(p) & PRESENT);
+}
+
+// Print the functions that called each other, from the one with this ebp
+// (0: from the caller)
+void backtrace(pointer ebp)
+{
+	const struct frame *f = (const struct frame *)ebp;
+	if(f == NULL) {
+		f = __builtin_frame_address(0);
+	}
+	/* Step through, until we hit ebp = 0 (set in start.s and handlers.s) */
+	for(int i = 0; i < 30 && is_frame(f); i++, f = f->ebp) {
+		size_t offset;
+		const char *name = ksyms_getsym(f->ret, &offset);
+		const struct frame *caller = f->ebp;
+		print("0x%lx <%s+0x%lx>", f->ret, name, (pointer)offset);
+		if(is_frame(caller)) {
+			/* Its arguments are in the next stack frame */
+			print(" (0x%lx, 0x%lx, 0x%lx)", caller->arg[0], caller->arg[1], caller->arg[2]);
+		}
+		print("\n");
 	}
 }

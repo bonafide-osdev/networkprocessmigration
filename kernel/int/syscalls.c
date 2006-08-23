@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 bool __attribute__((section("init"))) syscalls_init(void){
@@ -19,6 +19,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 		case 1: // bunalloc ( address , size )
 			if( check_addr(a , b) ){
 				vus_free(a , b);
+				return true;
 			} else {
 				return false;
 			}
@@ -55,18 +56,18 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 			 	return false;
 			}
 			break;
-		case 6: // create_cap ( cap );
-			if( check_cap(a , ipc_cap_t) ){
-				return (pointer)cap_create_us( (cap_id) { a } );
+		case 6: // create_cap ( cap , caps , type );
+			if( check_cap(a , any_cap_t) && check_addr(b , sizeof(cap_id[2])) ){
+				return cap_create_us( (cap_id) { a } , b , c );
 			} else {
-				return null;
+				return false;
 			}
 			break;
 		case 7: // give_cap ( cap , donation );
-			if( check_cap(a , ipc_cap_t) && check_cap(b , ipc_cap_t) ){
+			if( check_cap(a , any_cap_t) && check_cap(b , any_cap_t) ){
 				return cap_move( (cap_id){ b }, (cap_id){ a } ).id;
 			} else {
-				return null;
+				return 0;
 			}
 			break;
 		case 8: // cap_destoy ( cap );
@@ -84,8 +85,8 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 			}
 			break;
 		case 10: // ipc_recv ( cap , message , size , block );
-			if( check_addr(b , c) && (a == 0 || check_cap(a , ipc_cap_t)) ){
-				return ipc_recv( (cap_id){ a } , b , c , d);
+			if( check_addr(b , c) && check_addr(a , sizeof(cap_id)) ){
+				return ipc_recv( (cap_id *)a , b , c , d);
 			} else {
 			 	return false;
 			}
@@ -176,7 +177,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 				return false;
 			}
 		case 25: // process_thread_create( cap , start , stack );
-			if( check_cap(a , process_cap_t) && check_addr(b , PAGE_SIZE) && check_addr(c , sizeof(pointer)) ){
+			if( check_cap(a , process_cap_t) && check_addr(b , PAGE_SIZE) && (c == 0 || check_addr(c , sizeof(pointer))) ){ // (it can get its own stack)
 				return process_thread_create( (cap_id){ a } , b, c );
 			} else {
 				return false;

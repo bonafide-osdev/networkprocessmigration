@@ -4,11 +4,11 @@
 // is copyright 2006 Henry Harrington, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 bool grab_range(pointer address, size_t size){
-	print("grab_range: NOT IMPLEMENTED\n");
+	print("grab_range: NOT IMPLEMENTED (0x%lx, 0x%lx)\n", address, size);
 	return false;
 }
 
@@ -78,11 +78,13 @@ void pfree(pointer page)
 {
 	if(page % PAGE_SIZE) {
 		print("Free on unaligned page %lx!\n", page);
-		__asm__ volatile("cli ; hlt");
+		backtrace(0);
+		fail();
 	}
 	if(pmm_refcount(page) == 0) {
 		print("Free on already-free page %lx!\n", page);
-		__asm__ volatile("cli ; hlt");
+		backtrace(0);
+		fail();
 	}
 	/* Decrement reference and free if there are no more refs */
 	--pmm_refcounter[page / PAGE_SIZE];
@@ -110,7 +112,7 @@ bool phys_init(void)
 	// now PMM_STACK
 	map_page((PMM_STACK_TOP) & 0xfffff000 , pmm_alloc_pre(), WRITABLE | PRESENT );
 	if(mb_info->flags & (1<<3) && mb_info->module_count > 0) {
-		mem_bottom = ((struct module *)mb_info->modules)[mb_info->module_count - 1].module_end;
+		mem_bottom = ((module_t *)mb_info->modules)[mb_info->module_count - 1].module_end;
 	} else {
 		mem_bottom = (unsigned int)&end;
 	}

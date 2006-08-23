@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 pointer kstack_list[9]; // 9 stacks to use (should handle at least 4 proc's successfully) (the 9th is from the spare one in next_kstack to start with)
@@ -21,7 +21,7 @@ pointer kstack_alloc(void){
 void kstack_free(pointer addr){
 	int i;
 	for(i = 0; i < 9; i++){
-		if(kstack_list[i] == addr) break;
+		if((kstack_list[i] & 0xFFFFF000) == (addr & 0xFFFFF000)) break;
 	}
 	if(i < 8){
 		kstack_usage = kstack_usage & ~(1 << i);
@@ -43,15 +43,17 @@ bool __attribute__((section("init"))) task_init(void){
 	return true;
 }
 
-// This is a hack. Oh well.
 void timer_interrupt(u8 irq) { // call me every 1/100th of a second
 	//debug("timer fired\n");
+	next_split_second();
+	sched_tick();
+}
+
+void task_switch(void){
 	// put myself at the end of the queue (could get run again straight away)
 	if(running_thread() != NULL){
 		enqueue_thread(running_thread(), running_proc()->priority);
 	}
-	next_split_second();
-	sched_tick();
 	running_thread() = find_runnable();
 	thread_load(running_thread());
 }

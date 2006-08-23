@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 #include "int/local.h"
 
@@ -104,6 +104,7 @@ bool __attribute__((section("init"))) init_int_mm(void){
 }
 
 bool __attribute__((section("init"))) init_task(void){
+	pit_init(); // 100 times a second
 	set_kernel_irq(0, timer_interrupt); // capture interrupt 0 (the timer)
 	return init_tss();
 }

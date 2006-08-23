@@ -3,7 +3,7 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 bool __attribute__((section("init"))) int_init(void){
@@ -18,6 +18,6 @@ bool __attribute__((section("init"))) int_init_mm(void){
 }
 
 bool wait_irq( pointer irq ){
-	print("wait_irq: NOT IMPLEMENTED\n");
+	print("wait_irq: NOT IMPLEMENTED (%li)\n", irq);
 	return false;
 }

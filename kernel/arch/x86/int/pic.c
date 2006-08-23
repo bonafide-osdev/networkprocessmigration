@@ -3,10 +3,10 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
-struct thread *task_pt[16];
+thread_t *task_pt[16];
 kernel_irq_handler irq_handlers[16];
 bool use_pic = false;
 
@@ -15,7 +15,7 @@ static void reset_pic(void){
 	outportb(0xA0,0x20);
 }
 
-static void __attribute__((unused)) mask_irq(u8 irq) {
+static void mask_irq(u8 irq) {
 	if(!use_pic){
 		ioapic_intoff(irq);
 	}else{
@@ -55,19 +55,14 @@ void irq_handler(unsigned long irq) {
 	if (irq_handlers[irq])
 		irq_handlers[irq](irq);
 
-	/*if(task_pt[irq].pid == -1){ // no processes so dont bother
-		return;
-	}else {
-		int pid = task_pt[irq].pid;
-		int tid = task_pt[irq].tid;
-		enqueue_thread(thread_at(pid_2_slot(pid), tid_2_slot(pid_2_slot(pid), tid)), &runnable_queue);
+	// then wake the thread that's waiting for it (just the once: it waits again)
+	if(task_pt[irq] != NULL){
+		enqueue_thread(task_pt[irq], finished_yesterday);
+		task_pt[irq] = NULL;
 		if(irq_handlers[irq] == 0){ // only mask if the kernel's NOT using it too
 			mask_irq(irq);
 		}
-		task_load(task_pt[irq]);
-	}*/
-		// For the moment, just give it one chance
-		//switch_tasks_to(task_int[irq].slot, task_int[irq].tid);
+	}
 }
 
 bool __attribute__((section("init"))) pic_init(void) {
@@ -121,7 +116,7 @@ void set_kernel_irq(u8 irq, kernel_irq_handler proc) {
 	unmask_irq(irq);
 }
 
-void set_irq(u8 irq, struct thread *t) {
+void set_irq(u8 irq, thread_t *t) {
 	if (irq == 0 || irq > 15) return;
 		
 	task_pt[irq] = t;

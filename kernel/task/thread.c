@@ -3,25 +3,25 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
 cap_id thread_create( pointer start , pointer stack ){
+	switch_threads = true;
 	return arch_thread_create(running_proc(), start, stack , true)->id;
 }
 
 bool process_thread_create( cap_id cap , pointer start , pointer stack ){
 	// if(cap == local){
-	//	arch_thread_create(cap.info.process , start , stack , true )
+		process_t *p = running_proc()->caps->table[cap.split.index].info.process;
+		return arch_thread_create(p , start , stack , true ) != NULL;
 	// } else {
 	//	send this message to the correct network system
 	// }
-	print("process_thread_create: NOT IMPLEMENTED\n");
-	return false;
 }
 
 bool thread_pause( cap_id cap ){
-	/* struct cap *c = &running_proc()->caps->table[cap.split.index];
+	/* cap_t *c = &running_proc()->caps->table[cap.split.index];
 	if(c->kernel.type != thread_cap_t || c->id.split.version != cap.split.version){
 		print("CAP IS WRONG TYPE or VERSION\n");
 		release_lock(&system.p_lock);
@@ -30,12 +30,12 @@ bool thread_pause( cap_id cap ){
 	}*/
 	//running_proc()->caps->table[cap.split.index].info.thread->paused = true;
 	// also need to unschedule it
-	print("thread_pause: NOT FINISHED, THREAD NOT ACTUALLY PAUSED\n");
+	print("thread_pause: NOT FINISHED, THREAD NOT ACTUALLY PAUSED (0x%lx)\n", cap.id);
 	return true;
 }
 
 bool thread_resume( cap_id cap ){
-	//struct cap *c = &running_proc()->caps->table[cap.split.index];
+	//cap_t *c = &running_proc()->caps->table[cap.split.index];
 	/*if(c->kernel.type != thread_cap_t || c->id.split.version != cap.split.version){
 		print("CAP IS WRONG TYPE or VERSION\n");
 		release_lock(&system.p_lock);
@@ -44,26 +44,31 @@ bool thread_resume( cap_id cap ){
 	}*/
 	//running_proc()->caps->table[cap.split.index].info.thread->paused = false;
 	// also need to re-schedule it
-	print("thread_resume: NOT FINISHED, THREAD NOT ACTUALLY RESUMED\n");
+	print("thread_resume: NOT FINISHED, THREAD NOT ACTUALLY RESUMED (0x%lx)\n", cap.id);
 	return false;
 }
 
 bool thread_sleep( pointer msec ){
-	print("thread_sleep: NOT IMPLEMENTED\n");
+	print("thread_sleep: NOT IMPLEMENTED (%li)\n", msec);
 	return false;
 }
 
 void thread_delete_self(void){
-	print("thread_delete_self: NOT IMPLEMENTED\n");
+	thread_t *t = running_thread();
+	print("thread_delete_self: 0x%lx\n", (pointer)t);
+	arch_thread_delete(t);
+	running_thread() = NULL;
+	arch_idle(); // (unless there's another thread to switch to)
+	switch_threads = true;
 }
 
 bool thread_delete( cap_id cap ){
-	print("thread_delete: NOT IMPLEMENTED\n");
+	print("thread_delete: NOT IMPLEMENTED (0x%lx still exists)\n", cap.id);
 	return false;
 }
 
 bool yield(void){
-	print("yield: NOT IMPLEMENETED\n");
-	return false;
+	switch_threads = true;
+	return true;
 }
 

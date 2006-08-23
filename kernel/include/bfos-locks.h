@@ -30,7 +30,7 @@ static inline void atomic_write(atomic_t * t, unsigned val) { *t = val; }
 
 // Increase the value of an atomic_t and return the original value.
 static inline atomic_r_t atomic_add_old(atomic_t * t, unsigned val) {
-	__asm__ volatile("lock xaddl %0, %1" : "=r"(val) : "m"(t), "0"(val) : "cc");
+	__asm__ volatile("lock xaddl %0, %1" : "=r"(val), "+m"(*t) : "0"(val) : "cc", "memory");
 	return val;
 }
 
@@ -58,12 +58,12 @@ static inline void wait(void) {
 static inline atomic_r_t compare_and_swap(atomic_t * dest, atomic_t cmp,
 	atomic_t src)
 {
-	atomic_t result;
+	atomic_r_t result;
 	// If *dest == cmp, we'll end up with cmp in eax,
 	// which is the old value of dest.
 	// If *dest != cmp, *dest will go into eax.
-	__asm__ volatile("cmpxchgl %1, (%2)" : "=a"(result) :
-			"r"(src), "r"(dest), "a"(cmp) : "cc");
+	__asm__ volatile("lock cmpxchgl %2, %1" : "=a"(result), "+m"(*dest) :
+			"r"(src), "0"(cmp) : "cc", "memory");
 	return result;
 }
 

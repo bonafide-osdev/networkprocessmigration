@@ -3,10 +3,10 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 #include "local.h"
 
-static struct cap *net __attribute__((unused));
+static cap_t *net __attribute__((unused));
 
 bool __attribute__((section("init"))) cap_init(void){
 	// i cant think of anything we really need to do here
@@ -14,12 +14,12 @@ bool __attribute__((section("init"))) cap_init(void){
 	// but since we have started any processes yet
 	net = NULL;
 	// this is where the other ends remote_cap_t's connect to
-	system.rcaps = create_captable();
+	system.rcaps = cap_create_table();
 	return true;
 }
 
 // Free the caps of a table from 'first' on, each one linked to the next
-static void init_free_caps(struct cap_table *t, u32 first){
+static void init_free_caps(cap_table_t *t, u32 first){
 	for(u32 i = first; i < t->size; i++){
 		t->table[i].info.free.next.id = 0;
 		t->table[i].info.free.next.split.index = i+1;
@@ -35,12 +35,12 @@ static void init_free_caps(struct cap_table *t, u32 first){
 }
 
 // Make a table (or a new one, with no caps) a page bigger
-static bool expand_table(struct cap_table *t){
-	struct cap *old = t->table;
+static bool expand_table(cap_table_t *t){
+	cap_t *old = t->table;
 	size_t old_size = t->size;
-	size_t used = old_size * sizeof(struct cap);
+	size_t used = old_size * sizeof(cap_t);
 	size_t bytes = ((used + PAGE_SIZE - 1) / PAGE_SIZE + 1) * PAGE_SIZE;
-	struct cap *bigger = valloc(bytes);
+	cap_t *bigger = valloc(bytes);
 	if(bigger == NULL){
 		return false;
 	}
@@ -54,42 +54,42 @@ static bool expand_table(struct cap_table *t){
 		free((pointer)old);
 	}
 	t->table = bigger;
-	t->size = bytes / sizeof(struct cap);
+	t->size = bytes / sizeof(cap_t);
 	init_free_caps(t, old_size);
 	return true;
 }
 
 // Take a cap from a table, making the table bigger if it's full
-static struct cap *take_cap(struct cap_table *t, enum cap_type type){
+static cap_t *take_cap(cap_table_t *t, enum cap_type type){
 	if(t->first_free_cap.split.version == 0xFFF){
 		// need to allocate some more caps, a page outta do
 		if(!expand_table(t)){
 			return NULL;
 		}
 	}
-	struct cap *c = &t->table[t->first_free_cap.split.index];
+	cap_t *c = &t->table[t->first_free_cap.split.index];
 	t->first_free_cap.id = c->info.free.next.id;
 	c->kernel.type = type;
 	c->id.split.version++;
 	return c;
 }
 
-struct cap *create_cap(enum cap_type type){
+cap_t *cap_create(enum cap_type type){
 	if(running_thread() == NULL){
 		return NULL;
 	}
 	return take_cap(running_proc()->caps, type);
 }
 
-struct cap *create_cap_p(struct process *p, enum cap_type type){
+cap_t *cap_create_p(process_t *p, enum cap_type type){
 	if(p == NULL){
 		return NULL;
 	}
 	return take_cap(p->caps, type);
 }
 
-struct cap_table *create_captable(void){
-	struct cap_table *t = malloc(sizeof(struct cap_table));
+cap_table_t *cap_create_table(void){
+	cap_table_t *t = malloc(sizeof(cap_table_t));
 	if(t == NULL){
 		return NULL;
 	}
@@ -102,36 +102,151 @@ struct cap_table *create_captable(void){
 	return t;
 }
 
-struct cap *create_rcap(enum cap_type type){
-	if(system.rcaps == NULL){
-		return NULL;
-	}
-	return take_cap(system.rcaps, type);
-}
-
 bool cap_check(cap_id cap, int type){
-	struct cap_table *t = running_proc()->caps;
+	cap_table_t *t = running_proc()->caps;
 	if(cap.split.index >= t->size){
 		return false;
 	}
-	struct cap *c = &t->table[cap.split.index];
+	cap_t *c = &t->table[cap.split.index];
 	if(c->id.id != cap.id || c->kernel.type == free_cap_t){
 		return false;
 	}
 	return type == any_cap_t || (int)c->kernel.type == type;
 }
 
-cap_id *cap_create_us( cap_id cap ){
-	print("cap_create_us: NOT IMPLEMENTED\n");
-	return (cap_id *)null;
+// Put a cap back in its table's free list
+static void cap_delete(cap_table_t *t, cap_id cap){
+	cap_t *c = &t->table[cap.split.index];
+	if(c->kernel.type == ipc_cap_t && c->info.ico != NULL){
+		ipc_cap_object_t *ico = c->info.ico;
+		int side = (ico->proc[0] != NULL && ico->proc[0]->caps == t && ico->cap[0].id == c->id.id) ? 0 : 1;
+		ipc_object_close(ico, side);
+	}
+	if(c->id.split.version >= 0xFFE){
+		// its versions are used up: someone could still have an old id
+		c->kernel.type = dead_cap_t;
+		return;
+	}
+	c->kernel.type = free_cap_t;
+	c->info.free.next = t->first_free_cap;
+	t->first_free_cap.id = 0;
+	t->first_free_cap.split.index = cap.split.index;
 }
 
+// The process that a cap can give things to (its own, or an IPC cap's other end)
+static process_t *cap_target(cap_id cap){
+	cap_t *c = &running_proc()->caps->table[cap.split.index];
+	if(c->kernel.type == process_cap_t){
+		return c->info.process;
+	}
+	if(c->kernel.type == ipc_cap_t){
+		// (NULL if it's gone)
+		return c->info.ico->proc[!ipc_object_end(c->info.ico, running_proc(), c->id)];
+	}
+	if(c->kernel.type == ipmm_cap_t){
+		ipmm_cap_object_t *imo = c->info.imo;
+		return (imo->proc[0] == running_proc() && imo->cap[0].id == c->id.id) ? imo->proc[1] : imo->proc[0];
+	}
+	print("CAP: can't use type %i to give things to\n", c->kernel.type);
+	return NULL;
+}
+
+// Make an IPC or IPMM cap for us, and its other end for them. caps is a
+// cap_id[2]: ours, then theirs
+bool cap_create_us( cap_id cap , pointer caps , enum cap_type type ){
+	if(type != ipc_cap_t && type != ipmm_cap_t){
+		print("Cannot create cap of this type\n");
+		return false;
+	}
+	while(grab_lock(&system.p_lock)) ;
+	process_t *proc[2] = { running_proc(), cap_target(cap) };
+	cap_id ids[2];
+	ipc_cap_object_t *ico = NULL;
+	ipmm_cap_object_t *imo = NULL;
+	int made;
+	for(made = 0; made < 2; made++){
+		cap_t *c = cap_create_p(proc[made], type);
+		if(c == NULL){
+			break;
+		}
+		c->info.ico = NULL;
+		ids[made] = c->id;
+	}
+	if(made == 2 && type == ipc_cap_t){
+		ico = ipc_object_create(ids, proc);
+	}else if(made == 2){
+		imo = ipmm_object_create(ids, proc);
+	}
+	bool passed = (ico != NULL || imo != NULL);
+	// (not until now, as making a cap can move the table)
+	for(int i = 0; i < made; i++){
+		cap_t *c = &proc[i]->caps->table[ids[i].split.index];
+		if(!passed){
+			cap_delete(proc[i]->caps, ids[i]);
+		}else if(type == ipc_cap_t){
+			c->info.ico = ico;
+		}else{
+			c->info.imo = imo;
+		}
+	}
+	release_lock(&system.p_lock);
+	if(!passed){
+		return false;
+	}
+	((cap_id *)caps)[0] = ids[0];
+	((cap_id *)caps)[1] = ids[1];
+	return true;
+}
+
+// Give one of our caps away. Returns the id it has there: ours is gone
 cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
-	print("cap_move: NOT IMPLEMENTED\n");
-	return (cap_id){ 0 };
+	cap_id none = { 0 };
+	while(grab_lock(&system.p_lock)) ;
+	process_t *to = cap_target(cap_to);
+	// (a copy, as cap_create_p can move the table)
+	cap_t moving = running_proc()->caps->table[cap_donate.split.index];
+	if(moving.kernel.type != process_cap_t && moving.kernel.type != ipc_cap_t){
+		print("cap_move: CANT MOVE TYPE %i yet\n", moving.kernel.type);
+		release_lock(&system.p_lock);
+		return none;
+	}
+	cap_t *new = cap_create_p(to, moving.kernel.type);
+	if(new == NULL){
+		release_lock(&system.p_lock);
+		return none;
+	}
+	cap_id new_id = new->id;
+	new->info = moving.info;
+	if(moving.kernel.type == ipc_cap_t){
+		// it's still the same end, with what's waiting for it
+		ipc_cap_object_t *ico = moving.info.ico;
+		while(grab_lock(&ico->lock)) ;
+		int side = ipc_object_end(ico, running_proc(), cap_donate);
+		ico->proc[side] = to;
+		ico->cap[side] = new_id;
+		release_lock(&ico->lock);
+		running_proc()->caps->table[cap_donate.split.index].info.ico = NULL;
+	}
+	cap_delete(running_proc()->caps, cap_donate);
+	release_lock(&system.p_lock);
+	return new_id;
 }
 
+// (an IPC cap's other end isn't told: what it sends is refused)
 bool cap_destroy( cap_id cap ){
-	print("cap_destroy: NOT IMPLEMETED\n");
-	return false;
+	while(grab_lock(&system.p_lock)) ;
+	cap_delete(running_proc()->caps, cap);
+	release_lock(&system.p_lock);
+	return true;
+}
+
+// (only the thread's own process can have caps for it)
+void cap_delete_thread(process_t *p, thread_t *t){
+	for(u32 i = 0; i < p->caps->size; i++){
+		cap_t *c = &p->caps->table[i];
+		if(c->kernel.type == thread_cap_t && c->info.thread == t){
+			atomic_sub(&c->k_ref_count, 1);
+			cap_delete(p->caps, c->id);
+		}
+	}
 }

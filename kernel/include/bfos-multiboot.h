@@ -1,37 +1,37 @@
-//              ---- multiboot.h ----
+//              ---- bfos-multiboot.h ----
 // this source code (making up part the NPM kernel)
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-typedef struct elf_section_header_table {
+typedef struct elf_section_header_table_s {
 	u32 num;
 	u32 size;
 	u32 addr;
 	u32 shndx;
 } elf_section_header_table_t;
 
-struct module;
+struct module_s;
 
-struct multiboot {
+typedef struct multiboot_s {
 	u32 flags;
 	u32 mem_lower;
 	u32 mem_upper;
 	u32 boot_device;
 	char * cmdline;
 	u32 module_count;
-	struct module * modules;
+	struct module_s * modules;
 	elf_section_header_table_t elf_sec;
 	// And some other stuff we don't care about yet
-};
+} multiboot_t;
 
-struct module {
+typedef struct module_s {
 	pointer module_start;
 	pointer module_end;
 	char * name;
 	u32 loaded;
-};
+} module_t;
 
-extern struct multiboot * mb_info;
+extern multiboot_t * mb_info;
 
 void init_multiboot(void); // make use of the multiboot info
 

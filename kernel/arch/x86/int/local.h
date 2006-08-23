@@ -4,7 +4,7 @@ bool idt_init(void); // setups up and loads the idt (boot cpu ONLY!!!!)
 // These are exported from handlers.s (and shouldn't be called directly)
 void idt_set_permissions(int i, int perm);
 void init_idt_asm(void);
-int interrupt_handler(void); // called by handlers.s
+u32 interrupt_handler(u32 stack); // called by handlers.s
 void init_ap_idt(void); // just loads the already created idt (AP's run this!!)
 
 
@@ -19,7 +19,7 @@ bool pic_init(void);
 void disable_pic(void); // for when the IO APIC gets the IRQs
 bool pit_init(void);
 
-extern struct thread *task_pt[16];
+extern thread_t *task_pt[16];
 
 extern kernel_irq_handler irq_handlers[16];
 extern bool use_pic;

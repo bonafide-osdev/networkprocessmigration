@@ -1,6 +1,6 @@
-#include "all.h"
+#include "bfos-all.h"
 
-struct multiboot * mb_info;
+multiboot_t * mb_info;
 void unfree_page(unsigned long address);
 
 void init_multiboot(void){

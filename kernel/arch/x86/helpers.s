@@ -8,7 +8,8 @@ global read_cr3
 init_paging_asm:
 	; eax is saved by gcc
 	mov eax,cr0
-	or eax,0x80000000
+	or eax,0x80010000	; (and the kernel mustn't write to read-only pages:
+				; programs' shared ones are copied then)
 	mov cr0,eax
 	jmp 0x8:.blah
 .blah:

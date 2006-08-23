@@ -1,4 +1,4 @@
-//              ---- system.h ----
+//              ---- bfos-system.h ----
 // this source code (making up part the NPM kernel)
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
@@ -8,13 +8,13 @@ typedef struct {
 	pointer memsize; // how much memory do we have total (pointer is always the bitwidth of the processor)
 	pointer memused; // how much memory is currently in use
 	time_t time; // current kernel time
-	struct process **process; // process list
+	process_t **process; // process list
 	lock p_lock; // lock for the process list
 	u32 process_count; // how many processes
-	struct cap_table *rcaps; // all the remote caps
+	cap_table_t *rcaps; // all the remote caps
 	u16 cpu_count; // how many cpus this system has
-	struct arch_cpu *cpu; // array of cpu structs
-	struct arch_sys arch; // stuff that is arch-specific
+	arch_cpu_t *cpu; // array of cpu structs
+	arch_sys_t arch; // stuff that is arch-specific
 } system_t;
 
 
@@ -22,5 +22,6 @@ extern system_t system;
 
 #define current_int system.cpu[my_cpu_id()].interrupt
 #define curr_stack system.cpu[my_cpu_id()].stack
+#define switch_threads system.cpu[my_cpu_id()].switch_thread
 
 bool system_init(void);

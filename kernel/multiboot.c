@@ -3,16 +3,34 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
-#include "all.h"
+#include "bfos-all.h"
 
-struct multiboot *mb_info;
+multiboot_t *mb_info;
 
+// 'name' is always ended by a NUL, 'module_size' is where to put the size
 bool module_details(pointer index, pointer name, size_t name_length, pointer module_size){
-	print("module_details: NOT IMPLEMENTED\n");
-	return false;
+	if(mb_info->module_count <= index || name_length == 0){
+		return false;
+	}
+	module_t *mb_module = mb_info->modules;
+	size_t i;
+	for(i = 0; i < name_length - 1 && mb_module[index].name[i] != '\0'; i++){
+		((char *)name)[i] = mb_module[index].name[i];
+	}
+	((char *)name)[i] = '\0';
+	*((size_t *)module_size) = mb_module[index].module_end - mb_module[index].module_start;
+	return true;
 }
 
+// The pages aren't writable: a process that writes to one gets a copy of it
 bool module_map(pointer index, pointer vaddr, size_t size){
-	print("module_map: NOT IMPLEMENTED\n");
-	return false;
+	if(mb_info->module_count <= index || vaddr % PAGE_SIZE){
+		return false;
+	}
+	module_t *mb_module = mb_info->modules;
+	pointer i;
+	for(i = mb_module[index].module_start; i < mb_module[index].module_end && i < (mb_module[index].module_start + size); i += PAGE_SIZE){
+		map_page(vaddr + (i - mb_module[index].module_start) , i , USER_MODE | PRESENT);
+	}
+	return true;
 }
