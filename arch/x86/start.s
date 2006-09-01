@@ -98,4 +98,4 @@ set_gdt_base:
 	mov byte [edx + ecx * 8 + 7], bh
 	ret
 
-%include "kernel/arch/x86/gdt.inc"
+%include "arch/x86/gdt.inc"

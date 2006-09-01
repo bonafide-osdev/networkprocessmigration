@@ -5,5 +5,4 @@
 *.bin
 *.elf
 *.map
-testapp/testapp
 /ksyms.s
