@@ -37,7 +37,7 @@ static void unmask_irq(u8 irq) {
 	}
 }
 
-void irq_handler(unsigned long irq) {
+void irq_handler(u32 irq) {
 	// If IRQ handlers are separate tasks we should keep the
 	// PIC enabled as much as we can. The separate devices will
 	// still be disabled anyway so it doesn't matter about getting
@@ -49,7 +49,7 @@ void irq_handler(unsigned long irq) {
 	}
 	
 	if(irq != 0)
-		debug_printf("Got IRQ %li\n", irq);
+		debug_printf("Got IRQ %i\n", irq);
 
 	// First of all check if the kernel wants to do anything with it
 	if (irq_handlers[irq])

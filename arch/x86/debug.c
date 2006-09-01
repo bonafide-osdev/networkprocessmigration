@@ -87,10 +87,10 @@ void debug_backtrace(pointer ebp)
 		size_t offset;
 		const char *name = ksyms_getsym(f->ret, &offset);
 		const struct frame *caller = f->ebp;
-		debug_printf("0x%lx <%s+0x%lx>", f->ret, name, (pointer)offset);
+		debug_printf("0x%x <%s+0x%x>", f->ret, name, (pointer)offset);
 		if(is_frame(caller)) {
 			/* Its arguments are in the next stack frame */
-			debug_printf(" (0x%lx, 0x%lx, 0x%lx)", caller->arg[0], caller->arg[1], caller->arg[2]);
+			debug_printf(" (0x%x, 0x%x, 0x%x)", caller->arg[0], caller->arg[1], caller->arg[2]);
 		}
 		debug_printf("\n");
 	}

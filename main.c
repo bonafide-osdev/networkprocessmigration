@@ -77,7 +77,7 @@ void entry(void){
 			debug_printf("ERROR\n");
 		}
 		u32 cr3 = read_cr3();
-		debug_printf("cr3 = 0x%lx (0x%lx)\n",cr3,p->page_directory);
+		debug_printf("cr3 = 0x%x (0x%x)\n",cr3,p->page_directory);
 		write_cr3(p->page_directory);
 		/* and here */
 		/* Should do address sanity checks, but blah.. */

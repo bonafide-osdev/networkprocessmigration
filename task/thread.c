@@ -30,7 +30,7 @@ bool thread_pause( cap_id cap ){
 	}*/
 	//running_proc()->caps->table[cap.split.index].info.thread->paused = true;
 	// also need to unschedule it
-	debug_printf("thread_pause: NOT FINISHED, THREAD NOT ACTUALLY PAUSED (0x%lx)\n", cap.id);
+	debug_printf("thread_pause: NOT FINISHED, THREAD NOT ACTUALLY PAUSED (0x%x)\n", cap.id);
 	return true;
 }
 
@@ -44,18 +44,18 @@ bool thread_resume( cap_id cap ){
 	}*/
 	//running_proc()->caps->table[cap.split.index].info.thread->paused = false;
 	// also need to re-schedule it
-	debug_printf("thread_resume: NOT FINISHED, THREAD NOT ACTUALLY RESUMED (0x%lx)\n", cap.id);
+	debug_printf("thread_resume: NOT FINISHED, THREAD NOT ACTUALLY RESUMED (0x%x)\n", cap.id);
 	return false;
 }
 
 bool thread_sleep( pointer msec ){
-	debug_printf("thread_sleep: NOT IMPLEMENTED (%li)\n", msec);
+	debug_printf("thread_sleep: NOT IMPLEMENTED (%i)\n", msec);
 	return false;
 }
 
 void thread_delete_self(void){
 	thread_t *t = running_thread();
-	debug_printf("thread_delete_self: 0x%lx\n", (pointer)t);
+	debug_printf("thread_delete_self: 0x%x\n", (pointer)t);
 	arch_thread_delete(t);
 	running_thread() = NULL;
 	arch_idle(); // (unless there's another thread to switch to)
@@ -63,7 +63,7 @@ void thread_delete_self(void){
 }
 
 bool thread_delete( cap_id cap ){
-	debug_printf("thread_delete: NOT IMPLEMENTED (0x%lx still exists)\n", cap.id);
+	debug_printf("thread_delete: NOT IMPLEMENTED (0x%x still exists)\n", cap.id);
 	return false;
 }
 

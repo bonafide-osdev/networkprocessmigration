@@ -102,7 +102,7 @@ void *virt_malloc(size_t size){
 		c = c->next;
 	}
 	if(c == &vme || (vb = vmblock_grab()) == NULL){
-		debug_printf("MALLOC: no room for 0x%lx\n", size);
+		debug_printf("MALLOC: no room for 0x%x\n", size);
 		release_lock(&vk_lock);
 		return NULL;
 	}
@@ -121,7 +121,7 @@ void *virt_malloc(size_t size){
 // Looks from the end of memory
 void *virt_valloc(size_t size){
 	if(size % PAGE_SIZE){
-		debug_printf("VALLOC: use virt_malloc(0x%lx) instead of virt_valloc(0x%lx)!!!\n",size,size);
+		debug_printf("VALLOC: use virt_malloc(0x%x) instead of virt_valloc(0x%x)!!!\n",size,size);
 		return NULL;
 	}
 	if(size == 0 || size >= system.k_virt_stop){
@@ -141,7 +141,7 @@ void *virt_valloc(size_t size){
 	if(c != &vms && start == c->start){ // all of it
 		c->free = false;
 	}else if(c == &vms || (vb = vmblock_grab()) == NULL){
-		debug_printf("VALLOC: no room for 0x%lx\n", size);
+		debug_printf("VALLOC: no room for 0x%x\n", size);
 		start = 0;
 	}else{
 		// take the end of it (with what's left of the last page)
@@ -162,7 +162,7 @@ void virt_free(pointer address){
 		vb = vb->next;
 	}
 	if(vb == &vme || vb->free){
-		debug_printf("FREE: 0x%lx doesnt exist in the list\n", address);
+		debug_printf("FREE: 0x%x doesnt exist in the list\n", address);
 		release_lock(&vk_lock);
 		return;
 	}
@@ -206,7 +206,7 @@ void *virt_realloc(pointer address, size_t size){
 	size_t old = (vb != &vme && !vb->free) ? vb->size : 0;
 	release_lock(&vk_lock);
 	if(old == 0){
-		debug_printf("REALLOC: 0x%lx doesnt exist in the list\n", address);
+		debug_printf("REALLOC: 0x%x doesnt exist in the list\n", address);
 		return NULL;
 	}
 	if(size == old){
@@ -222,7 +222,7 @@ void *virt_realloc(pointer address, size_t size){
 
 void vunfree(u32 start, u32 length){
 	// force a virtual range to be disabled
-	debug_printf("VUNFREE: FAILED for 0x%lx (0x%lx)\n",start,length);
+	debug_printf("VUNFREE: FAILED for 0x%x (0x%x)\n",start,length);
 }
 
 static void vunfree_upage(unsigned long address){

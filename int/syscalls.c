@@ -193,7 +193,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 			return wait_irq( a );
 			break;
 		default: 
-			debug_printf("DIDNT understand %li\n",id);
+			debug_printf("DIDNT understand %i\n",id);
 			return false;
 			break;
 	}

@@ -8,7 +8,7 @@
 #include "local.h"
 
 bool phys_grab_range(pointer address, size_t size){
-	debug_printf("phys_grab_range: NOT IMPLEMENTED (0x%lx, 0x%lx)\n", address, size);
+	debug_printf("phys_grab_range: NOT IMPLEMENTED (0x%x, 0x%x)\n", address, size);
 	return false;
 }
 
@@ -75,12 +75,12 @@ pointer phys_alloc(void)
 void phys_free(pointer page)
 {
 	if(page % PAGE_SIZE) {
-		debug_printf("Free on unaligned page %lx!\n", page);
+		debug_printf("Free on unaligned page %x!\n", page);
 		debug_backtrace(0);
 		fail();
 	}
 	if(phys_refcount(page) == 0) {
-		debug_printf("Free on already-free page %lx!\n", page);
+		debug_printf("Free on already-free page %x!\n", page);
 		debug_backtrace(0);
 		fail();
 	}

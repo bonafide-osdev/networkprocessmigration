@@ -43,12 +43,12 @@ static void __attribute__((noinline)) stop(void) {
 }
 
 void do_print(void){
-	debug_printf("CPU%li (BEFORE):\nss = 0x%lx\teflags = 0x%lx\n"
-		"error = 0x%lx\tinterrupt = 0x%lx\n"
-		"eax = 0x%lx\tebx = 0x%lx\necx = 0x%lx\tedx = 0x%lx\n"
-		"esp = 0x%lx\tebp = 0x%lx\nesi = 0x%lx\tedi = 0x%lx\n"
-		"cs = 0x%lx\teip = 0x%lx\n"
-		"cr2 = 0x%lx\tcr3 = 0x%lx\nthread 0x%p\tof 0x%p\n",
+	debug_printf("CPU%i (BEFORE):\nss = 0x%x\teflags = 0x%x\n"
+		"error = 0x%x\tinterrupt = 0x%x\n"
+		"eax = 0x%x\tebx = 0x%x\necx = 0x%x\tedx = 0x%x\n"
+		"esp = 0x%x\tebp = 0x%x\nesi = 0x%x\tedi = 0x%x\n"
+		"cs = 0x%x\teip = 0x%x\n"
+		"cr2 = 0x%x\tcr3 = 0x%x\nthread 0x%p\tof 0x%p\n",
 		my_cpu_id(),
 		curr_stack->ss,
 		curr_stack->eflags,
@@ -80,7 +80,7 @@ void do_print(void){
 	if(curr_stack->eip < KERNEL_END){
 		size_t offset;
 		const char *name = ksyms_getsym(curr_stack->eip, &offset);
-		debug_printf("0x%lx <%s+0x%lx>, called by:\n", curr_stack->eip, name, (pointer)offset);
+		debug_printf("0x%x <%s+0x%x>, called by:\n", curr_stack->eip, name, (pointer)offset);
 		debug_backtrace(curr_stack->ebp);
 	}
 }

@@ -7,11 +7,11 @@
 #include "local.h"
 
 bool io_grab_ports( pointer start , size_t size ){
-	debug_printf("io_grab_ports: NOT IMPLEMENTED (0x%lx, 0x%lx)\n", start, size);
+	debug_printf("io_grab_ports: NOT IMPLEMENTED (0x%x, 0x%x)\n", start, size);
 	return false;
 }
 
 bool io_release_ports( pointer start , size_t size ){
-	debug_printf("io_release_ports: NOT IMPLEMENTED (0x%lx, 0x%lx)\n", start, size);
+	debug_printf("io_release_ports: NOT IMPLEMENTED (0x%x, 0x%x)\n", start, size);
 	return false;
 }

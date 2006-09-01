@@ -83,7 +83,7 @@ static void touch_page_table(u32 idx_dir, u16 mode)
 
 bool paging_map(pointer virt, pointer phys, pointer mode){
 	assert(virt % PAGE_SIZE == 0 && phys % PAGE_SIZE == 0,
-		"Unaligned map %lx <= %lx\n", virt, phys);
+		"Unaligned map %x <= %x\n", virt, phys);
 
 	u32 idx_dir = virt / 0x400000; // which table to use
 	u32 idx_table = (virt % 0x400000) / PAGE_SIZE; // which entry to use
@@ -95,7 +95,7 @@ bool paging_map(pointer virt, pointer phys, pointer mode){
 		change = true;
 	}
 	if(!(mode & PRESENT)){
-		debug_printf("mapping %lx <= %lx without setting PRESENT bit!!!!!\n",virt,phys);
+		debug_printf("mapping %x <= %x without setting PRESENT bit!!!!!\n",virt,phys);
 	}
 	touch_page_table(idx_dir, mode);
 	pointer old = *(page_address(idx_dir,idx_table));
@@ -203,7 +203,7 @@ void pagefault_handler(void){
 	cr2 -= cr2 % PAGE_SIZE;
 
 	if(cr2 == 0){ // someone used a NULL pointer
-		debug_printf("PF @ 0x%lx { 0x%lx in 0x%p }\n", read_cr2(), curr_stack->eip, (void *)running_thread());
+		debug_printf("PF @ 0x%x { 0x%x in 0x%p }\n", read_cr2(), curr_stack->eip, (void *)running_thread());
 		do_print();
 		if(!(curr_stack->cs & 3)){ // it was the kernel
 			fail();
@@ -212,7 +212,7 @@ void pagefault_handler(void){
 		thread_delete_self();
 	}else if(cr2 >= system.u_virt_start && cr2 < system.u_virt_stop){
 		// can easily map the page, cause its just user mode r/w
-		//debug_printf("PF: @ 0x%lx (0x%lx) { %p }\n",cr2,paging_phys_addr(cr2),running_thread());
+		//debug_printf("PF: @ 0x%x (0x%x) { %p }\n",cr2,paging_phys_addr(cr2),running_thread());
 		pointer old = paging_phys_addr(cr2), page = phys_alloc();
 		if(old != 0){
 			// written to, but it isn't writable: part of a module (see

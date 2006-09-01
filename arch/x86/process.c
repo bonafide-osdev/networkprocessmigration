@@ -60,7 +60,7 @@ process_t *arch_process_create(bool kernel){
 		temp[1021] = 0xFFFFFFFF;
 		virt_free((pointer)temp);
 	}
-	debug_printf("created process: %i\npd = 0x%lx\ndispatcher = NONE\n",slot,process_at(slot)->page_directory);
+	debug_printf("created process: %i\npd = 0x%x\ndispatcher = NONE\n",slot,process_at(slot)->page_directory);
 	release_lock(&system.p_lock);
 	return process_at(slot);
 }
@@ -89,7 +89,7 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	t->times_scheduled = 0; // not yet run
 	t->user_stack = stack;
 	t->lock = initial_lock;
-	debug_printf("new thread is at 0x%lx (%li)\n",(pointer)t,(p->rtc-1));
+	debug_printf("new thread is at 0x%x (%i)\n",(pointer)t,(p->rtc-1));
 
 	if(p->kernel){
 #define r(X) ((task_stack_t *)(t->user_stack - sizeof(task_stack_t)))->X
@@ -126,7 +126,7 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	if(real_thread){
 		enqueue_thread(t);
 	}
-	debug_printf("thread(0x%lx, 0x%lx, %s)\n",start,stack,(real_thread) ? "true" : "false");
+	debug_printf("thread(0x%x, 0x%x, %s)\n",start,stack,(real_thread) ? "true" : "false");
 	return c;
 }
 

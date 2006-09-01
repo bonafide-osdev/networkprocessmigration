@@ -29,60 +29,60 @@ typedef struct task_stack_s {
 	// in handlers.s.
 
 	// save_state uses this space to call do_wait_kstack
-	unsigned long ret_addr;
+	u32 ret_addr;
 	// Stuff the handler pushes
-	unsigned long gs;
-	unsigned long fs;
-	unsigned long es;
-	unsigned long ds;
-	unsigned long edi;
-	unsigned long esi;
-	unsigned long ebp;
-	unsigned long orig_esp;
-	unsigned long ebx;
-	unsigned long edx;
-	unsigned long ecx;
-	unsigned long eax;
-	unsigned long interrupt;
+	u32 gs;
+	u32 fs;
+	u32 es;
+	u32 ds;
+	u32 edi;
+	u32 esi;
+	u32 ebp;
+	u32 orig_esp;
+	u32 ebx;
+	u32 edx;
+	u32 ecx;
+	u32 eax;
+	u32 interrupt;
 
 	// Stuff the processor pushes
-	unsigned long error;
-	unsigned long eip;
-	unsigned long cs;
-	unsigned long eflags;
-	unsigned long esp;
-	unsigned long ss;
+	u32 error;
+	u32 eip;
+	u32 cs;
+	u32 eflags;
+	u32 esp;
+	u32 ss;
 
 	// The end of the structure
-	unsigned long end;
+	u32 end;
 } task_stack_t;
 
 typedef struct tss_s {
-	unsigned long prev;
-	unsigned long esp0;
-	unsigned long ss0;
-	unsigned long esp1;
-	unsigned long ss1;
-	unsigned long esp2;
-	unsigned long ss2;
-	unsigned long cr3;
-	unsigned long eip;
-	unsigned long eflags;
-	unsigned long eax;
-	unsigned long ecx;
-	unsigned long edx;
-	unsigned long ebx;
-	unsigned long esp;
-	unsigned long ebp;
-	unsigned long esi;
-	unsigned long edi;
-	unsigned long es;
-	unsigned long cs;
-	unsigned long ss;
-	unsigned long ds;
-	unsigned long fs;
-	unsigned long gs;
-	unsigned long LDT;
+	u32 prev;
+	u32 esp0;
+	u32 ss0;
+	u32 esp1;
+	u32 ss1;
+	u32 esp2;
+	u32 ss2;
+	u32 cr3;
+	u32 eip;
+	u32 eflags;
+	u32 eax;
+	u32 ecx;
+	u32 edx;
+	u32 ebx;
+	u32 esp;
+	u32 ebp;
+	u32 esi;
+	u32 edi;
+	u32 es;
+	u32 cs;
+	u32 ss;
+	u32 ds;
+	u32 fs;
+	u32 gs;
+	u32 LDT;
 	unsigned short trap;
   unsigned short IO_map;
 } tss_t;

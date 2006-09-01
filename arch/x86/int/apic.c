@@ -41,7 +41,7 @@ static bool __attribute__((section("init"))) apic_find(void){ // find the apic's
 	if((mp_config=(struct mp_flt_struct *)apic_probe(0xf0000,0x100000))!=0 ||
 	   (mp_config=(struct mp_flt_struct *)apic_probe(0x9f000,0xa0000))!=0) {
 		local_apic = (void *)mp_config->mpc->apic;
-		debug_printf("APIC is at 0x%lx\n (found with 0x%x->0x%lx->apic)\n",(pointer)local_apic,(unsigned int)mp_config->mpc,(u32)mp_config);
+		debug_printf("APIC is at 0x%x\n (found with 0x%x->0x%x->apic)\n",(pointer)local_apic,(unsigned int)mp_config->mpc,(u32)mp_config);
 		return true;
 	}
 	return false;
