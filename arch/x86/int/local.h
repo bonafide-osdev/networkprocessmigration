@@ -157,9 +157,9 @@ extern unsigned char irq_redirect[16];
 bool apic_init(void);
 bool apic_init_mm(void);
 bool init_ap_apic(void);
-int wakeup_AP_via_INIT(u8 phys_apicid,pointer start_eip); 
+int apic_wakeup_AP_via_INIT(u8 phys_apicid,pointer start_eip); 
 void boot_cpu(int cpu_idx); // boots the given cpu
-bool send_ipi(u8 id, u8 mode, u8 vector); // send an ipi
+bool apic_send_ipi(u8 id, u8 mode, u8 vector); // send an ipi
 void apic_eoi(void); // tell the apic we are finished
 
 bool ioapic_init(void);

@@ -40,18 +40,18 @@ static bool expand_table(cap_table_t *t){
 	size_t old_size = t->size;
 	size_t used = old_size * sizeof(cap_t);
 	size_t bytes = ((used + PAGE_SIZE - 1) / PAGE_SIZE + 1) * PAGE_SIZE;
-	cap_t *bigger = mm_valloc(bytes);
+	cap_t *bigger = virt_valloc(bytes);
 	if(bigger == NULL){
 		return false;
 	}
 	for(pointer i = 0; i < bytes; i += PAGE_SIZE){
-		pointer page = mm_phys_alloc();
+		pointer page = phys_alloc();
 		paging_map((pointer)bigger + i, page, WRITABLE | PRESENT);
-		mm_phys_free(page); // the mapping keeps it now
+		phys_free(page); // the mapping keeps it now
 	}
 	if(old != NULL){
 		memcpy(bigger, old, used);
-		mm_free((pointer)old);
+		virt_free((pointer)old);
 	}
 	t->table = bigger;
 	t->size = bytes / sizeof(cap_t);
@@ -89,14 +89,14 @@ cap_t *cap_create_p(process_t *p, enum cap_type type){
 }
 
 cap_table_t *cap_create_table(void){
-	cap_table_t *t = mm_malloc(sizeof(cap_table_t));
+	cap_table_t *t = virt_malloc(sizeof(cap_table_t));
 	if(t == NULL){
 		return NULL;
 	}
 	t->table = NULL;
 	t->size = 0;
 	if(!expand_table(t)){
-		mm_free((pointer)t);
+		virt_free((pointer)t);
 		return NULL;
 	}
 	return t;

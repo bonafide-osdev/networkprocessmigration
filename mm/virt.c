@@ -61,7 +61,7 @@ static void vmblock_remove(vmblock_t *b){
 	vmblock_release(b);
 }
 
-bool __attribute__((section("init"))) mm_virt_init(void) {
+bool __attribute__((section("init"))) virt_init(void) {
 	vms.free = vme.free = false;
 	vms.next = &vme;
 	vme.prev = &vms;
@@ -73,14 +73,14 @@ bool __attribute__((section("init"))) mm_virt_init(void) {
 	vmblock_insert(vb, &vms);
 	lock_init(&vk_lock);
 	lock_init(&vus_lock);
-	vusmap = mm_valloc(PAGE_SIZE);
+	vusmap = virt_valloc(PAGE_SIZE);
 	return true;
 }
 
 // Looks from the start of memory
-void *mm_malloc(size_t size){
+void *virt_malloc(size_t size){
 	if(size != 0 && size % PAGE_SIZE == 0){ // whole pages
-		return mm_valloc(size);
+		return virt_valloc(size);
 	}
 	if(size == 0 || size >= system.k_virt_stop){
 		return NULL;
@@ -119,9 +119,9 @@ void *mm_malloc(size_t size){
 }
 
 // Looks from the end of memory
-void *mm_valloc(size_t size){
+void *virt_valloc(size_t size){
 	if(size % PAGE_SIZE){
-		debug_printf("VALLOC: use mm_malloc(0x%lx) instead of mm_valloc(0x%lx)!!!\n",size,size);
+		debug_printf("VALLOC: use virt_malloc(0x%lx) instead of virt_valloc(0x%lx)!!!\n",size,size);
 		return NULL;
 	}
 	if(size == 0 || size >= system.k_virt_stop){
@@ -155,7 +155,7 @@ void *mm_valloc(size_t size){
 	return (void *)start;
 }
 
-void mm_free(pointer address){
+void virt_free(pointer address){
 	while(grab_lock(&vk_lock)) ;
 	vmblock_t *vb = vms.next;
 	while(vb != &vme && vb->start != address){
@@ -197,7 +197,7 @@ void mm_free(pointer address){
 
 // Change the size of some memory. It can move: what was in it is copied.
 // (NULL if there's no room, and it's still there)
-void *mm_realloc(pointer address, size_t size){
+void *virt_realloc(pointer address, size_t size){
 	while(grab_lock(&vk_lock)) ;
 	vmblock_t *vb = vms.next;
 	while(vb != &vme && vb->start != address){
@@ -212,10 +212,10 @@ void *mm_realloc(pointer address, size_t size){
 	if(size == old){
 		return (void *)address;
 	}
-	void *moved = mm_malloc(size);
+	void *moved = virt_malloc(size);
 	if(moved != NULL){
 		memcpy(moved, (void *)address, (size < old) ? size : old);
-		mm_free(address);
+		virt_free(address);
 	}
 	return moved;
 }

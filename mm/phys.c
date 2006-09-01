@@ -7,8 +7,8 @@
 #include "bfos-all.h"
 #include "local.h"
 
-bool grab_range(pointer address, size_t size){
-	debug_printf("grab_range: NOT IMPLEMENTED (0x%lx, 0x%lx)\n", address, size);
+bool phys_grab_range(pointer address, size_t size){
+	debug_printf("phys_grab_range: NOT IMPLEMENTED (0x%lx, 0x%lx)\n", address, size);
 	return false;
 }
 
@@ -26,7 +26,7 @@ bool __attribute__((section("init"))) phys_init_first(void){
 	return true;
 }
 
-pointer mm_phys_alloc_pre(void){
+pointer phys_alloc_pre(void){
 	short t = 0;
 	if(boot_physb != 0xFF){
 		while(boot_physb & (1 << (t))){
@@ -46,19 +46,19 @@ extern char _end[];
 static volatile pointer *volatile pmm_stack = (pointer *)PMM_STACK_TOP;
 static u32 *pmm_refcounter = (u32 *)PMM_REFCOUNT_BASE;
 
-unsigned int mm_phys_reference(pointer page)
+unsigned int phys_reference(pointer page)
 {
 //	kprintf("Referencing %x\n", page);
 	return ++(pmm_refcounter[page / PAGE_SIZE]);
 }
 
-unsigned int mm_phys_refcount(pointer page)
+unsigned int phys_refcount(pointer page)
 {
 //	kprintf("%x has count %u\n", page, pmm_refcounter[page / PAGE_SIZE]);
 	return pmm_refcounter[page / PAGE_SIZE];
 }
 
-pointer mm_phys_alloc(void)
+pointer phys_alloc(void)
 {
 	pointer retval;
 	if(pmm_stack == (u32 *)PMM_STACK_TOP) {
@@ -68,25 +68,25 @@ pointer mm_phys_alloc(void)
 	retval = *pmm_stack;
 	*pmm_stack = 0;
 	++pmm_stack;
-	assert(mm_phys_reference(retval) == 1,"mm_phys_reference != 1");
+	assert(phys_reference(retval) == 1,"phys_reference != 1");
 	return retval;
 }
 
-void mm_phys_free(pointer page)
+void phys_free(pointer page)
 {
 	if(page % PAGE_SIZE) {
 		debug_printf("Free on unaligned page %lx!\n", page);
-		backtrace(0);
+		debug_backtrace(0);
 		fail();
 	}
-	if(mm_phys_refcount(page) == 0) {
+	if(phys_refcount(page) == 0) {
 		debug_printf("Free on already-free page %lx!\n", page);
-		backtrace(0);
+		debug_backtrace(0);
 		fail();
 	}
 	/* Decrement reference and free if there are no more refs */
 	--pmm_refcounter[page / PAGE_SIZE];
-	if(mm_phys_refcount(page) == 0) {
+	if(phys_refcount(page) == 0) {
 		/* Warning: This is carefully written so that pagefault can allocate pages for the stack */
 		*(pmm_stack-1) = *(pmm_stack-1);
 		__asm__ volatile("" ::: "memory");
@@ -105,9 +105,9 @@ bool phys_init(void)
 	
 	// we need to map ourselfs in some memory
 	// first PMM_REFCOUNT (paging_map counts the references)
-	paging_map((PMM_REFCOUNT_BASE) , mm_phys_alloc_pre() , WRITABLE | PRESENT );
+	paging_map((PMM_REFCOUNT_BASE) , phys_alloc_pre() , WRITABLE | PRESENT );
 	// now PMM_STACK
-	paging_map((PMM_STACK_TOP) & 0xfffff000 , mm_phys_alloc_pre(), WRITABLE | PRESENT );
+	paging_map((PMM_STACK_TOP) & 0xfffff000 , phys_alloc_pre(), WRITABLE | PRESENT );
 	if(mb_info->flags & (1<<3) && mb_info->module_count > 0) {
 		mem_bottom = ((module_t *)mb_info->modules)[mb_info->module_count - 1].module_end;
 	} else {
@@ -119,13 +119,13 @@ bool phys_init(void)
 	}
 	
 	// The kernel, its modules and what's below them always stay in use
-	// (or the page directory is freed, when paging_create_pd's view of it goes)
+	// (or the page directory is freed, when paging_create_dir's view of it goes)
 	for(i = 0; i < mem_bottom; i += PAGE_SIZE) {
-		mm_phys_reference(i);
+		phys_reference(i);
 	}
 	for(i = mem_bottom; i < mem_top; i += 0x1000) {
-		mm_phys_reference(i);
-		mm_phys_free(i);
+		phys_reference(i);
+		phys_free(i);
 	}
 	return true;
 }

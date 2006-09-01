@@ -32,8 +32,8 @@ bool __attribute__((section("init"))) task_init(void){
 	int i;
 	kstack_usage = 0; // no stacks used
 	for(i = 0; i < 8; i++){ // allocate and map all 8 stacks
-		kstack_list[i] = (pointer)mm_valloc(PAGE_SIZE);
-		paging_map((pointer)kstack_list[i], mm_phys_alloc(), WRITABLE | PRESENT);
+		kstack_list[i] = (pointer)virt_valloc(PAGE_SIZE);
+		paging_map((pointer)kstack_list[i], phys_alloc(), WRITABLE | PRESENT);
 		kstack_list[i] += PAGE_SIZE - sizeof(pointer); // adjust to end of allocated area (stacks work backwards to normal memory)
 	}
 	kstack_list[8] = (pointer)next_kstack; // set it to the existing kstack

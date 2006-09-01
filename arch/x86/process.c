@@ -27,16 +27,16 @@ process_t *arch_process_create(bool kernel){
 	while(grab_lock(&system.p_lock)) ;
 	slot = system.process_count;
 	// make room for it in the list
-	process_t **old_list = system.process, **new_list = mm_malloc(sizeof(process_t *) * (slot + 1));
+	process_t **old_list = system.process, **new_list = virt_malloc(sizeof(process_t *) * (slot + 1));
 	for(i = 0; i < slot; i++){
 		new_list[i] = old_list[i];
 	}
 	system.process = new_list;
 	if(old_list != NULL){
-		mm_free((pointer)old_list);
+		virt_free((pointer)old_list);
 	}
 	system.process_count++;
-	process_at(slot) = mm_malloc(sizeof(process_t));
+	process_at(slot) = virt_malloc(sizeof(process_t));
 	process_at(slot)->thread = NULL; // no threads
 	process_at(slot)->priority = finished_soon; // default
 	process_at(slot)->caps = cap_create_table(); // setup a cap_table (a page of them)
@@ -45,11 +45,11 @@ process_t *arch_process_create(bool kernel){
 	process_at(slot)->pages = 0; // no pages yet
 	process_at(slot)->ptab = 0; // no page tables yet
 	process_at(slot)->kernel = kernel;
-	process_at(slot)->page_directory = paging_create_pd();
+	process_at(slot)->page_directory = paging_create_dir();
 	process_at(slot)->lock = initial_lock;
-	process_at(slot)->vmc_page = mm_phys_alloc();
+	process_at(slot)->vmc_page = phys_alloc();
 	{ // setup the virtual memory for vus_alloc([size]) to work
-		u32 *temp = mm_valloc(4096);
+		u32 *temp = virt_valloc(4096);
 		paging_map((pointer)temp,process_at(slot)->vmc_page,WRITABLE | PRESENT);
 		for(i = 0;i < 32;i++){
 			temp[i] = 0xFFFFFFFF;
@@ -58,7 +58,7 @@ process_t *arch_process_create(bool kernel){
 			temp[i] = 0;
 		}
 		temp[1021] = 0xFFFFFFFF;
-		mm_free((pointer)temp);
+		virt_free((pointer)temp);
 	}
 	debug_printf("created process: %i\npd = 0x%lx\ndispatcher = NONE\n",slot,process_at(slot)->page_directory);
 	release_lock(&system.p_lock);
@@ -75,14 +75,14 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	release_lock(&system.p_lock);
 	debug_printf("expanding p->thread\n");
 	thread_t **temp = p->thread;
-	p->thread = mm_malloc(sizeof(thread_t *) * (p->rtc + 1));
+	p->thread = virt_malloc(sizeof(thread_t *) * (p->rtc + 1));
 	if (temp) {
 		for(i = 0; i < p->rtc; i++){ // copy the old threads into the new list
 			p->thread[i] = temp[i];
 		}
-		mm_free((pointer)temp);
+		virt_free((pointer)temp);
 	}
-	thread_t *t = p->thread[p->rtc] = mm_malloc(sizeof(thread_t));
+	thread_t *t = p->thread[p->rtc] = virt_malloc(sizeof(thread_t));
 	p->rtc++;
 	t->empty = false;
 	t->process = p;
@@ -145,7 +145,7 @@ void arch_thread_delete(thread_t *t){
 		}
 	}
 	release_lock(&p->lock);
-	mm_free((pointer)t);
+	virt_free((pointer)t);
 }
 
 static void idle(void){
@@ -160,7 +160,7 @@ void arch_idle(void){
 	task_stack_t *s = &idle_stack.start;
 	s->cs = 0x08;
 	s->ds = s->es = s->fs = s->gs = 0x10;
-	s->ebp = 0; // (the end of a backtrace)
+	s->ebp = 0; // (the end of a debug_backtrace)
 	s->eflags = 0x202;
 	s->eip = (pointer)idle;
 	curr_stack = s;

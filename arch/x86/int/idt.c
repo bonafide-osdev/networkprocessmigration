@@ -81,7 +81,7 @@ void do_print(void){
 		size_t offset;
 		const char *name = ksyms_getsym(curr_stack->eip, &offset);
 		debug_printf("0x%lx <%s+0x%lx>, called by:\n", curr_stack->eip, name, (pointer)offset);
-		backtrace(curr_stack->ebp);
+		debug_backtrace(curr_stack->ebp);
 	}
 }
 

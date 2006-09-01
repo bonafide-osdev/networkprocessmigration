@@ -6,14 +6,14 @@
 #include "bfos-all.h"
 #include "local.h"
 
-static u32 read_ioapic(u32 reg)
+static u32 ioapic_read(u32 reg)
 {
    volatile u32 *ioapic = (volatile u32*)system.arch.ioapic_addr;
    ioapic[0] = reg;
    return ioapic[4];
 }
 
-static void write_ioapic(u32 reg, u32 value)
+static void ioapic_write(u32 reg, u32 value)
 {
    volatile u32 *ioapic = (volatile u32*)system.arch.ioapic_addr;
    ioapic[0] = reg;
@@ -26,7 +26,7 @@ bool __attribute__((section("init"))) ioapic_init(void){
 		return false;
 	}
 	pointer temp = system.arch.ioapic_addr;
-	system.arch.ioapic_addr = (pointer)mm_valloc(4096);
+	system.arch.ioapic_addr = (pointer)virt_valloc(4096);
 	paging_map(system.arch.ioapic_addr, temp, WRITABLE | PRESENT);
 	disable_pic(); // the IRQs come here now
 	int i;
@@ -41,16 +41,16 @@ bool __attribute__((section("init"))) ioapic_init(void){
 	route.lower.bitfield.trigger = 0;
 	route.lower.bitfield.vector = 0x20; // remap it to where the pic would send it normally
 	idt_enable_kernel_mode(0x20);	
-	write_ioapic(0x11 + irq_redirect[0]*2, route.dest.upper); // first lets enable the timer interrupt
-	write_ioapic(0x10 + irq_redirect[0]*2, route.lower.whole);
+	ioapic_write(0x11 + irq_redirect[0]*2, route.dest.upper); // first lets enable the timer interrupt
+	ioapic_write(0x10 + irq_redirect[0]*2, route.lower.whole);
 	
 	route.lower.bitfield.mask = 1;
 	for(i = 1; i < 16; i++){ // now lets turn everything else off (for now)
 		if(irq_redirect[i] == irq_redirect[0]) continue; // the timer took its pin
 		route.lower.bitfield.vector = 0x20 + i; // remap it to where the pic would send it normally
 		idt_enable_kernel_mode(0x20 + i);	
-		write_ioapic(0x11+(irq_redirect[i]*2), route.dest.upper);
-		write_ioapic(0x10+(irq_redirect[i]*2), route.lower.whole);
+		ioapic_write(0x11+(irq_redirect[i]*2), route.dest.upper);
+		ioapic_write(0x10+(irq_redirect[i]*2), route.lower.whole);
 	}
 	
 	return true;
@@ -62,11 +62,11 @@ void ioapic_inton(u8 irq){
 		return;
 	}
 	struct ioapic_route route;
-	route.dest.upper = read_ioapic(0x11+irq_redirect[irq]*2);
-	route.lower.whole = read_ioapic(0x10+irq_redirect[irq]*2);
+	route.dest.upper = ioapic_read(0x11+irq_redirect[irq]*2);
+	route.lower.whole = ioapic_read(0x10+irq_redirect[irq]*2);
 	route.lower.bitfield.mask = 0; // turn it on (stop masking)
-	write_ioapic(0x11+(irq_redirect[irq]*2), route.dest.upper);
-	write_ioapic(0x10+(irq_redirect[irq]*2), route.lower.whole);
+	ioapic_write(0x11+(irq_redirect[irq]*2), route.dest.upper);
+	ioapic_write(0x10+(irq_redirect[irq]*2), route.lower.whole);
 }
 
 void ioapic_intoff(u8 irq){
@@ -75,9 +75,9 @@ void ioapic_intoff(u8 irq){
 		return;
 	}
 	struct ioapic_route route;
-	route.dest.upper = read_ioapic(0x11+irq_redirect[irq]*2);
-	route.lower.whole = read_ioapic(0x10+irq_redirect[irq]*2);
+	route.dest.upper = ioapic_read(0x11+irq_redirect[irq]*2);
+	route.lower.whole = ioapic_read(0x10+irq_redirect[irq]*2);
 	route.lower.bitfield.mask = 1; // turn it off (start masking)
-	write_ioapic(0x11+(irq_redirect[irq]*2), route.dest.upper);
-	write_ioapic(0x10+(irq_redirect[irq]*2), route.lower.whole);
+	ioapic_write(0x11+(irq_redirect[irq]*2), route.dest.upper);
+	ioapic_write(0x10+(irq_redirect[irq]*2), route.lower.whole);
 }

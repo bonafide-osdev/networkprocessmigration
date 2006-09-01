@@ -58,7 +58,7 @@ static void __attribute__((section("init"))) apic_config(void){ // setup the api
 	apic_write(APIC_LVT_ER, 0xf3); // connect error to idt entry 0xf3
 }
 
-bool send_ipi(u8 id, u8 mode, u8 vector){
+bool apic_send_ipi(u8 id, u8 mode, u8 vector){
 	int i;
 	if(apic_read(APIC_ICR1) & 0x1000){
 		debug_printf("ERROR: previous send not complete");
@@ -153,17 +153,17 @@ static void __attribute__((section("init"))) apic_setup_devs(void){
 	}
 }
 
-int __attribute__((section("init"))) wakeup_AP_via_INIT(u8 phys_apicid,pointer start_eip){
+int __attribute__((section("init"))) apic_wakeup_AP_via_INIT(u8 phys_apicid,pointer start_eip){
 	bool send_status = false;
 
 	debug_printf("Asserting INIT\n");
 
-	send_status = send_ipi(phys_apicid,0x5,0x0); // send out INIT to phys_apicid
+	send_status = apic_send_ipi(phys_apicid,0x5,0x0); // send out INIT to phys_apicid
 	// sleep 10ms here (well we should, but oh well)
 
-	send_status = send_ipi(phys_apicid,0x6,start_eip >> 12); // send out the startup
+	send_status = apic_send_ipi(phys_apicid,0x6,start_eip >> 12); // send out the startup
 	// sleep 200ms here (well we should, but hay its ok bochs dont mind)
-	send_status = send_ipi(phys_apicid,0x6,start_eip >> 12); // do it again
+	send_status = apic_send_ipi(phys_apicid,0x6,start_eip >> 12); // do it again
 	// sleep 200ms here (again, i cant be bothered)
 	// should retry if this fails
 	debug_printf("After Startup\n");
@@ -187,12 +187,12 @@ bool __attribute__((section("init"))) apic_init_mm(void){
 	}
 	// One for each apic_id there could be. (It's in use as soon as system.cpu
 	// points to it, even by the page faults that map its memory.)
-	arch_cpu_t *cpu = mm_malloc(256 * sizeof(arch_cpu_t));
+	arch_cpu_t *cpu = virt_malloc(256 * sizeof(arch_cpu_t));
 	memset(cpu, 0, 256 * sizeof(arch_cpu_t));
 	cpu[my_cpu_id()] = system.cpu[my_cpu_id()];
 	system.cpu = cpu;
 	temp = (pointer)local_apic;
-	local_apic = (void *)mm_valloc(4096); // allocate 1 page
+	local_apic = (void *)virt_valloc(4096); // allocate 1 page
 	paging_map((pointer)local_apic, temp, WRITABLE | PRESENT);
 	debug_printf("APIC: ready, moving to configure the devices\n");
 	apic_setup_devs(); // setup the apic devices (CPU's, IOAPIC's, BUS's, etc)

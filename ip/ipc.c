@@ -7,14 +7,14 @@
 #include "local.h"
 
 ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
-	ipc_cap_object_t *ico = mm_malloc(sizeof(ipc_cap_object_t));
+	ipc_cap_object_t *ico = virt_malloc(sizeof(ipc_cap_object_t));
 	if(ico == NULL){
 		return NULL;
 	}
 	ico->dual_object = false; // (there's no network yet)
 	ico->lock = initial_lock;
 	for(int i = 0; i < 2; i++){
-		ico->buffer[i] = mm_malloc(IPC_SIZE);
+		ico->buffer[i] = virt_malloc(IPC_SIZE);
 		ico->buff_size[i] = 0; // nothing is used yet
 		ico->buff_msize[i] = IPC_SIZE;
 		ico->proc[i] = proc[i];
@@ -24,10 +24,10 @@ ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
 	if(ico->buffer[0] == NULL || ico->buffer[1] == NULL){
 		for(int i = 0; i < 2; i++){
 			if(ico->buffer[i] != NULL){
-				mm_free((pointer)ico->buffer[i]);
+				virt_free((pointer)ico->buffer[i]);
 			}
 		}
-		mm_free((pointer)ico);
+		virt_free((pointer)ico);
 		return NULL;
 	}
 	return ico;
@@ -50,9 +50,9 @@ void ipc_object_close( ipc_cap_object_t *ico , int side ){
 	ico->thread[side] = NULL;
 	ico->buff_size[side] = 0; // (what it sent can still be received)
 	if(ico->proc[!side] == NULL){
-		mm_free((pointer)ico->buffer[0]);
-		mm_free((pointer)ico->buffer[1]);
-		mm_free((pointer)ico);
+		virt_free((pointer)ico->buffer[0]);
+		virt_free((pointer)ico->buffer[1]);
+		virt_free((pointer)ico);
 		return;
 	}
 	release_lock(&ico->lock);

@@ -10,7 +10,7 @@ thread_t *task_pt[16];
 kernel_irq_handler irq_handlers[16];
 bool use_pic = false;
 
-static void reset_pic(void){
+static void pic_reset(void){
 	outportb(0x20,0x20);
 	outportb(0xA0,0x20);
 }
@@ -43,7 +43,7 @@ void irq_handler(unsigned long irq) {
 	// still be disabled anyway so it doesn't matter about getting
 	// interrupts before the task's ready.
 	if(use_pic)
-		reset_pic();
+		pic_reset();
 	else{
 		apic_eoi();
 	}
@@ -88,7 +88,7 @@ bool __attribute__((section("init"))) pic_init(void) {
 	unmask_irq(2);
 
 	// And, er, switch on the PIC
-	reset_pic();
+	pic_reset();
 
 	// Reset the IRQ handler thread id thingies
 	for (i = 0; i < 16; i++) {

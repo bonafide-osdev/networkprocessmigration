@@ -7,7 +7,7 @@
 	if (!(expr)) { \
 		printf("Assertion failed at %s:%d: %s ", __FILE__, __LINE__, #expr); \
 		printf(" " __VA_ARGS__); \
-		printf("\n"); backtrace(0); fail(); \
+		printf("\n"); debug_backtrace(0); fail(); \
 	} \
 } while(0)
 
@@ -25,5 +25,5 @@ void printf(char const *string, ...) __attribute__((format(printf, 1, 2)));
 void fail(void);
 void debug_char(char c);
 const char *ksyms_getsym(pointer address, size_t *offset);
-void backtrace(pointer ebp);
+void debug_backtrace(pointer ebp);
 void do_print(void); // the registers, when it was interrupted

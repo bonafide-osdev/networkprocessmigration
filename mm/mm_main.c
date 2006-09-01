@@ -14,7 +14,7 @@ bool __attribute__((section("init"))) mm_init(void){
 	phys_init_first();
 	paging_init();
 	phys_init();
-	mm_virt_init();
+	virt_init();
 	paging_init_mm();
 	return true;
 }

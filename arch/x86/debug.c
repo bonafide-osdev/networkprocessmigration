@@ -76,7 +76,7 @@ static bool is_frame(const struct frame *f)
 
 // Print the functions that called each other, from the one with this ebp
 // (0: from the caller)
-void backtrace(pointer ebp)
+void debug_backtrace(pointer ebp)
 {
 	const struct frame *f = (const struct frame *)ebp;
 	if(f == NULL) {

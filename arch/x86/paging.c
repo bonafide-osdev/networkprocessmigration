@@ -9,21 +9,21 @@
 u32 *kernel_pd = 0x0;
 
 bool __attribute__((section("init"))) paging_init(void){
-	u32 *page_directory = (u32 *)mm_phys_alloc_pre();
+	u32 *page_directory = (u32 *)phys_alloc_pre();
 	u32 *page_table;
 	u32 i = 0;
 
 	kernel_pd = page_directory;
 	write_cr3((pointer)page_directory);
-	page_directory[0] = mm_phys_alloc_pre() | 3; // first 128 meg == kernel
+	page_directory[0] = phys_alloc_pre() | 3; // first 128 meg == kernel
 	
 	for(i=1;i<1023;i++){
 		page_directory[i] = 0x0; // not present
 	}
 
-	page_directory[31] = mm_phys_alloc_pre() | 3; // this is where phys mem stack is stored
-	page_directory[30] = mm_phys_alloc_pre() | 3; // this is where the phys ref count is stored
-	page_directory[29] = mm_phys_alloc_pre() | 3; // this is where virt memory information is stored (ie the vmblocks)
+	page_directory[31] = phys_alloc_pre() | 3; // this is where phys mem stack is stored
+	page_directory[30] = phys_alloc_pre() | 3; // this is where the phys ref count is stored
+	page_directory[29] = phys_alloc_pre() | 3; // this is where virt memory information is stored (ie the vmblocks)
 	page_directory[1023] = (u32)page_directory | 3; // self-referenced (so we can edit pagetables)
 	page_table = (u32 *)(page_directory[0] - 3);
 	page_table[0] = 0x0; // this will error nicely for us (catch NULL pointers)
@@ -31,7 +31,7 @@ bool __attribute__((section("init"))) paging_init(void){
 		page_table[i] = (i*0x1000) | 3; // oh super-visor, R/W
 	}
 	page_table = (u32 *)(page_directory[31] - 3); // mem info
-	page_table[0] = mm_phys_alloc_pre() | 3; // first page of the bitmap
+	page_table[0] = phys_alloc_pre() | 3; // first page of the bitmap
 	for(i=1;i<1024;i++){ // dont bother with the next lot (it should auto-extent, i hope)
 		page_table[i] = 0x0; // Not present
 	}
@@ -64,7 +64,7 @@ bool __attribute__((section("init"))) paging_init_mm(void){
 	int i;
 	for(i = 0; i < 32; i++){
 		if(!(*(page_table_address(i)) & PRESENT)){ // is there even a page table ?
-			*(page_table_address(i)) = mm_phys_alloc() | WRITABLE | PRESENT;
+			*(page_table_address(i)) = phys_alloc() | WRITABLE | PRESENT;
 			__memset((void *)page_address(i,0),0,4096);
 		}
 	}
@@ -76,7 +76,7 @@ bool __attribute__((section("init"))) paging_init_mm(void){
 static void touch_page_table(u32 idx_dir, u16 mode)
 {
 	if(!(*(page_table_address(idx_dir)) & PRESENT)){
-		*(page_table_address(idx_dir)) = mm_phys_alloc() | (mode & USER_MODE) | WRITABLE | PRESENT;
+		*(page_table_address(idx_dir)) = phys_alloc() | (mode & USER_MODE) | WRITABLE | PRESENT;
 		__memset((void *)page_address(idx_dir,0),0,PAGE_SIZE); // (nothing's in it)
 	}
 }
@@ -102,9 +102,9 @@ bool paging_map(pointer virt, pointer phys, pointer mode){
 	*(page_address(idx_dir,idx_table)) = phys | mode; // map in the new page
 	resetpg(virt); // update the cache (probably should tell other processors about this too ....)
 	// (after it's mapped: phys_init maps the reference counts with this)
-	mm_phys_reference(phys);
+	phys_reference(phys);
 	if(old & PRESENT){ // was a page already mapped in
-		mm_phys_free(old & PAGE_MASK); // deals with all the ref counting
+		phys_free(old & PAGE_MASK); // deals with all the ref counting
 	}
 	if(change){
 		write_cr3(cr3);
@@ -135,7 +135,7 @@ void paging_unmap(pointer virt){
 	u32 idx_table = (virt % 0x400000) / PAGE_SIZE;
 	if(*(page_table_address(idx_dir)) & PRESENT){ // is there even a page table ?
 		if(*(page_address(idx_dir,idx_table)) & PAGE_MASK){
-			mm_phys_free(*(page_address(idx_dir,idx_table)) & PAGE_MASK);
+			phys_free(*(page_address(idx_dir,idx_table)) & PAGE_MASK);
 		}
 		*(page_address(idx_dir,idx_table)) = 0; // (its gone)
 		resetpg(virt); // update the cache (probably should tell other processors about this too ....)
@@ -152,9 +152,9 @@ bool paging_clone(pointer dest, pointer src)
 	return paging_map(dest, phys, flags & (USER_MODE | WRITABLE | PRESENT));
 }
 
-pointer paging_create_pd(void){
-	pointer page_directory = mm_phys_alloc();
-	pointer *page_directory_v = mm_valloc(PAGE_SIZE); // somewhere to write to it
+pointer paging_create_dir(void){
+	pointer page_directory = phys_alloc();
+	pointer *page_directory_v = virt_valloc(PAGE_SIZE); // somewhere to write to it
 	int i;
 	paging_map((pointer)page_directory_v, page_directory, WRITABLE | PRESENT);
 
@@ -167,7 +167,7 @@ pointer paging_create_pd(void){
 		page_directory_v[i] = 0;
 	}
 	page_directory_v[1023] = page_directory | WRITABLE | PRESENT; // self-referenced (see paging_init)
-	mm_free((pointer)page_directory_v);
+	virt_free((pointer)page_directory_v);
 	return page_directory;
 }
 
@@ -182,7 +182,7 @@ bool paging_map_range(pointer vaddress, pointer paddress , size_t size){
 	return true;
 }
 
-bool paging_map_vrange(pointer vto, pointer vfrom, size_t size){
+bool paging_copy_range(pointer vto, pointer vfrom, size_t size){
 	pointer i;
 	if(vto % PAGE_SIZE || vfrom % PAGE_SIZE){
 		return false;
@@ -213,32 +213,32 @@ void pagefault_handler(void){
 	}else if(cr2 >= system.u_virt_start && cr2 < system.u_virt_stop){
 		// can easily map the page, cause its just user mode r/w
 		//debug_printf("PF: @ 0x%lx (0x%lx) { %p }\n",cr2,paging_phys_addr(cr2),running_thread());
-		pointer old = paging_phys_addr(cr2), page = mm_phys_alloc();
+		pointer old = paging_phys_addr(cr2), page = phys_alloc();
 		if(old != 0){
 			// written to, but it isn't writable: part of a module (see
 			// module_map). Give the process its own copy
-			pointer *copy = mm_valloc(PAGE_SIZE);
+			pointer *copy = virt_valloc(PAGE_SIZE);
 			paging_map((pointer)copy, page, WRITABLE | PRESENT);
 			memcpy(copy, (void *)cr2, PAGE_SIZE);
 			paging_map(cr2, page, USER_MODE | WRITABLE | PRESENT);
-			mm_free((pointer)copy);
+			virt_free((pointer)copy);
 		}else{
 			vus_falloc(cr2, PAGE_SIZE);
 			paging_map(cr2, page, USER_MODE | WRITABLE | PRESENT);
 			__memset((void *)cr2, 0, PAGE_SIZE);
 		}
-		mm_phys_free(page); // the mapping keeps it now
+		phys_free(page); // the mapping keeps it now
 	}else{
 		//debug_printf("PF: failed to fix 0x%x (0x%x) in %x:%x (%s) at %x (%x)\n",cr2,paging_phys_addr(cr2), running_pt.pid, running_pt.tid, running_proc()->cap.name,
 //running_thread()->kernel_stack.eip, paging_phys_addr(running_thread()->kernel_stack.eip));
 		//dump_trace(running_thread()->kernel_stack.ebp);
 		if(curr_stack->eip < system.u_virt_start){
-			pointer page = mm_phys_alloc();
+			pointer page = phys_alloc();
 			paging_map(cr2, page, WRITABLE | PRESENT);
 			// (reference counts start at 0, but the boot loader leaves
 			// things in memory)
 			__memset((void *)cr2, 0, PAGE_SIZE);
-			mm_phys_free(page); // the mapping keeps it now
+			phys_free(page); // the mapping keeps it now
 		}
 		//__asm__ volatile("cli; hlt");
 	}
