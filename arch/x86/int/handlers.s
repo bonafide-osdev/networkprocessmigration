@@ -35,7 +35,6 @@ extern interrupt_handler
 %endmacro
 
 do_wait_kstack:
-	mov byte [0xb8000], 'w'
 	mov eax, 1
 	mov edx, kstack_lock
 	xchg [edx], eax
@@ -43,7 +42,6 @@ do_wait_kstack:
 	jz end_wait_kstack 
 	jmp do_wait_kstack
 end_wait_kstack:	
-	mov byte [0xb8000], 'd'
 	ret
 
 

@@ -14,7 +14,6 @@ void init_multiboot(void){
 	unsigned i;
 	for (i = 0x100000; i < (pointer) &end; i += 4096){
 		unfree_page(i);
-		system.memused++;
 	}
 
 	debug(DEBUG_MULTIBOOT, "mb_info is at %x, modules are at %x\n", mb_info, mb_info->modules);

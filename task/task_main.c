@@ -32,8 +32,8 @@ bool __attribute__((section("init"))) task_init(void){
 	int i;
 	kstack_usage = 0; // no stacks used
 	for(i = 0; i < 8; i++){ // allocate and map all 8 stacks
-		kstack_list[i] = (pointer)valloc(PAGE_SIZE);
-		map_page((pointer)kstack_list[i], palloc(), WRITABLE | PRESENT);
+		kstack_list[i] = (pointer)mm_valloc(PAGE_SIZE);
+		paging_map((pointer)kstack_list[i], mm_phys_alloc(), WRITABLE | PRESENT);
 		kstack_list[i] += PAGE_SIZE - sizeof(pointer); // adjust to end of allocated area (stacks work backwards to normal memory)
 	}
 	kstack_list[8] = (pointer)next_kstack; // set it to the existing kstack
@@ -52,7 +52,7 @@ void timer_interrupt(u8 irq) { // call me every 1/100th of a second
 void task_switch(void){
 	// put myself at the end of the queue (could get run again straight away)
 	if(running_thread() != NULL){
-		enqueue_thread(running_thread(), running_proc()->priority);
+		enqueue_thread(running_thread());
 	}
 	running_thread() = find_runnable();
 	thread_load(running_thread());

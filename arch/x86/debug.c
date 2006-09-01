@@ -71,7 +71,7 @@ struct frame {
 static bool is_frame(const struct frame *f)
 {
 	pointer p = (pointer)f;
-	return p >= KERNEL_START && p < KERNEL_END - sizeof(struct frame) && p % sizeof(pointer) == 0 && (paddr_page(p) & PRESENT);
+	return p >= KERNEL_START && p < KERNEL_END - sizeof(struct frame) && p % sizeof(pointer) == 0 && paging_phys_addr(p) != 0;
 }
 
 // Print the functions that called each other, from the one with this ebp
@@ -87,11 +87,11 @@ void backtrace(pointer ebp)
 		size_t offset;
 		const char *name = ksyms_getsym(f->ret, &offset);
 		const struct frame *caller = f->ebp;
-		print("0x%lx <%s+0x%lx>", f->ret, name, (pointer)offset);
+		debug_printf("0x%lx <%s+0x%lx>", f->ret, name, (pointer)offset);
 		if(is_frame(caller)) {
 			/* Its arguments are in the next stack frame */
-			print(" (0x%lx, 0x%lx, 0x%lx)", caller->arg[0], caller->arg[1], caller->arg[2]);
+			debug_printf(" (0x%lx, 0x%lx, 0x%lx)", caller->arg[0], caller->arg[1], caller->arg[2]);
 		}
-		print("\n");
+		debug_printf("\n");
 	}
 }

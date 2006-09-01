@@ -43,12 +43,12 @@ static void __attribute__((noinline)) stop(void) {
 }
 
 void do_print(void){
-	print("CPU%li (BEFORE):\nss = 0x%lx\teflags = 0x%lx\n"
+	debug_printf("CPU%li (BEFORE):\nss = 0x%lx\teflags = 0x%lx\n"
 		"error = 0x%lx\tinterrupt = 0x%lx\n"
 		"eax = 0x%lx\tebx = 0x%lx\necx = 0x%lx\tedx = 0x%lx\n"
 		"esp = 0x%lx\tebp = 0x%lx\nesi = 0x%lx\tedi = 0x%lx\n"
 		"cs = 0x%lx\teip = 0x%lx\n"
-		"cr2 = 0x%p\tcr3 = 0x%p\nthread 0x%p\tof 0x%p\n",
+		"cr2 = 0x%lx\tcr3 = 0x%lx\nthread 0x%p\tof 0x%p\n",
 		my_cpu_id(),
 		curr_stack->ss,
 		curr_stack->eflags,
@@ -69,18 +69,18 @@ void do_print(void){
 		(void *)running_thread(),
 		(void *)(running_thread() ? running_proc() : NULL)
 		);
-	if(paddr_page(curr_stack->eip) & PRESENT){
+	if(paging_phys_addr(curr_stack->eip) != 0){
 		const u8 *code = (const u8 *)curr_stack->eip;
-		print("[eip] =");
+		debug_printf("[eip] =");
 		for(int i = 0; i < 4 && ((pointer)&code[i] % PAGE_SIZE != 0 || i == 0); i++){
-			print(" 0x%x", code[i]);
+			debug_printf(" 0x%x", code[i]);
 		}
-		print("\n");
+		debug_printf("\n");
 	}
 	if(curr_stack->eip < KERNEL_END){
 		size_t offset;
 		const char *name = ksyms_getsym(curr_stack->eip, &offset);
-		print("0x%lx <%s+0x%lx>, called by:\n", curr_stack->eip, name, (pointer)offset);
+		debug_printf("0x%lx <%s+0x%lx>, called by:\n", curr_stack->eip, name, (pointer)offset);
 		backtrace(curr_stack->ebp);
 	}
 }
@@ -97,10 +97,10 @@ u32 interrupt_handler(u32 stack) {
 	curr_stack = (task_stack_t *)(stack - 4);
 	switch_threads = false;
 	release_lock(&kstack_lock);
-/*	print("ENTERED INTERRUPT HANDLER!!!!!!\n");
+/*	debug_printf("ENTERED INTERRUPT HANDLER!!!!!!\n");
 */
 	
-//	print("curr_stack = %x\n", stack);
+//	debug_printf("curr_stack = %x\n", stack);
 
 	
 	if(current_int >= 0x20 && current_int < 0x30){
@@ -119,7 +119,7 @@ u32 interrupt_handler(u32 stack) {
 			pagefault_handler();
 			break;
 		default:
-			print("DIDNT UNDERSTAND 0x%x\n",current_int);
+			debug_printf("DIDNT UNDERSTAND 0x%x\n",current_int);
 			do_print();
 			stop();
 			break;

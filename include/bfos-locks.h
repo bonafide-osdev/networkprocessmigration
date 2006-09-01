@@ -8,6 +8,8 @@ bool test_and_set(int value, lock * l);
 #define grab_lock(X) test_and_set(1, X)
 // release_lock(&foo)
 #define release_lock(X) test_and_set(0, X)
+// lock_init(&foo)
+#define lock_init(X) *(X) = initial_lock
 static inline void delay(void) {
 	int i;
 	for (i = 0; i < 1000; i++) __asm__ volatile("nop");

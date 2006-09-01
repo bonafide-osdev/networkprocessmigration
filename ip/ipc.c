@@ -7,14 +7,14 @@
 #include "local.h"
 
 ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
-	ipc_cap_object_t *ico = malloc(sizeof(ipc_cap_object_t));
+	ipc_cap_object_t *ico = mm_malloc(sizeof(ipc_cap_object_t));
 	if(ico == NULL){
 		return NULL;
 	}
 	ico->dual_object = false; // (there's no network yet)
 	ico->lock = initial_lock;
 	for(int i = 0; i < 2; i++){
-		ico->buffer[i] = malloc(IPC_SIZE);
+		ico->buffer[i] = mm_malloc(IPC_SIZE);
 		ico->buff_size[i] = 0; // nothing is used yet
 		ico->buff_msize[i] = IPC_SIZE;
 		ico->proc[i] = proc[i];
@@ -24,10 +24,10 @@ ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
 	if(ico->buffer[0] == NULL || ico->buffer[1] == NULL){
 		for(int i = 0; i < 2; i++){
 			if(ico->buffer[i] != NULL){
-				free((pointer)ico->buffer[i]);
+				mm_free((pointer)ico->buffer[i]);
 			}
 		}
-		free((pointer)ico);
+		mm_free((pointer)ico);
 		return NULL;
 	}
 	return ico;
@@ -50,9 +50,9 @@ void ipc_object_close( ipc_cap_object_t *ico , int side ){
 	ico->thread[side] = NULL;
 	ico->buff_size[side] = 0; // (what it sent can still be received)
 	if(ico->proc[!side] == NULL){
-		free((pointer)ico->buffer[0]);
-		free((pointer)ico->buffer[1]);
-		free((pointer)ico);
+		mm_free((pointer)ico->buffer[0]);
+		mm_free((pointer)ico->buffer[1]);
+		mm_free((pointer)ico);
 		return;
 	}
 	release_lock(&ico->lock);
@@ -81,14 +81,14 @@ bool ipc_reply(cap_id cap , pointer out, size_t sout){
 	bool ret = false;
 	ipc_cap_object_t *ico = ipc_grab_object(cap, &me);
 	if(ico == NULL){
-		print("CAP IS WRONG TYPE or VERSION\n");
+		debug_printf("CAP IS WRONG TYPE or VERSION\n");
 		return false; // this isnt a valid cap for this op
 	}
 	int other = !me;
 	if(ico->proc[other] == NULL){
-		print("OTHER END IS GONE\n");
+		debug_printf("OTHER END IS GONE\n");
 	}else if(sout == 0 || sout > ico->buff_msize[other] - ico->buff_size[other]){
-		print("OTHER END CANT HANDLE THIS\n"); // its not gonna fit
+		debug_printf("OTHER END CANT HANDLE THIS\n"); // its not gonna fit
 	}else{
 		// after what's already waiting
 		memcpy((u8 *)ico->buffer[other] + ico->buff_size[other], (void *)out, sout);

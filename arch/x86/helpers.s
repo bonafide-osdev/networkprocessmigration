@@ -21,7 +21,7 @@ resetpg:
 	invlpg [ecx]
 	ret
 
-; void write_cr3(void * ptr);
+; void write_cr3(pointer cr3);
 write_cr3:
 	mov eax, [esp + 4]
 	mov cr3, eax
@@ -29,12 +29,12 @@ write_cr3:
 .Blah:
 	ret
 
-; void * read_cr2()
+; pointer read_cr2()
 read_cr2:
 	mov eax, cr2
 	ret
 
-; void * read_cr3()
+; pointer read_cr3()
 read_cr3:
 	mov eax, cr3
 	ret

@@ -109,7 +109,6 @@ void idt_set_permissions(int i, int perm);
 #define KERNEL_END (0x8000000-1)
 #define KERNEL_START 0x100000
 #define PHYS_MEM_INFO 0x7800000
-#define VIRT_MEM_INFO 0x7400000
 
 #define PMM_REFCOUNT_BASE PHYS_MEM_INFO
 #define PMM_STACK_TOP 0x8000000-4

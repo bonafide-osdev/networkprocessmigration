@@ -41,7 +41,7 @@ static bool __attribute__((section("init"))) apic_find(void){ // find the apic's
 	if((mp_config=(struct mp_flt_struct *)apic_probe(0xf0000,0x100000))!=0 ||
 	   (mp_config=(struct mp_flt_struct *)apic_probe(0x9f000,0xa0000))!=0) {
 		local_apic = (void *)mp_config->mpc->apic;
-		print("APIC is at 0x%lx\n (found with 0x%x->0x%lx->apic)\n",(pointer)local_apic,(unsigned int)mp_config->mpc,(u32)mp_config);
+		debug_printf("APIC is at 0x%lx\n (found with 0x%x->0x%lx->apic)\n",(pointer)local_apic,(unsigned int)mp_config->mpc,(u32)mp_config);
 		return true;
 	}
 	return false;
@@ -61,7 +61,7 @@ static void __attribute__((section("init"))) apic_config(void){ // setup the api
 bool send_ipi(u8 id, u8 mode, u8 vector){
 	int i;
 	if(apic_read(APIC_ICR1) & 0x1000){
-		print("ERROR: previous send not complete");
+		debug_printf("ERROR: previous send not complete");
 	}
 	apic_write(APIC_ICR2, (id << 24)); // set the destination
 	apic_write(APIC_ICR1, 0x4000 | ((mode & 0xf) << 8) | (vector & 0xff)); // set the data
@@ -83,7 +83,7 @@ static void __attribute__((section("init"))) apic_setup_devs(void){
 	struct mp_ext_ioapic *mp_ioapic;
 	struct mp_ext_bus *mp_bus;
 	struct mp_ext_int *mp_extint;
-	print("There is %i entries\n",mp_config->mpc->num_entries);
+	debug_printf("There is %i entries\n",mp_config->mpc->num_entries);
 	ptr = (u8 *) ((u32) mpc + sizeof (struct mp_config_table));
 	system.arch.apic_addr = mpc->apic;
 	system.cpu_count = 1;
@@ -107,9 +107,9 @@ static void __attribute__((section("init"))) apic_setup_devs(void){
 	}
 
 	if (isa_bus == -1)
-		print("Couldn't find ISA bus.\n");
+		debug_printf("Couldn't find ISA bus.\n");
 	else
-		print("ISA bus is 0x%x\n", isa_bus);
+		debug_printf("ISA bus is 0x%x\n", isa_bus);
 
 	ptr = (u8 *) ((u32) mpc + sizeof (struct mp_config_table));
 	for(i=0;i<mpc->num_entries;i++){
@@ -124,18 +124,18 @@ static void __attribute__((section("init"))) apic_setup_devs(void){
 					system.cpu[0].apic_id = mp_pe->apic_id;
 					system.cpu[0].current_t = NULL;
 				}
-				print("CPU%i: apic_id %x apic_ver %x cpu_info %x\n",(mp_pe->cpu_flags & 0x2) ? 0 : (system.cpu_count - 1),mp_pe->apic_id,mp_pe->apic_version,mp_pe->cpu_flags);
+				debug_printf("CPU%i: apic_id %x apic_ver %x cpu_info %x\n",(mp_pe->cpu_flags & 0x2) ? 0 : (system.cpu_count - 1),mp_pe->apic_id,mp_pe->apic_version,mp_pe->cpu_flags);
 			}
 			ptr += 20;
 		}else if(*ptr == 1){ // its a BUS
 			mp_bus = (struct mp_ext_bus *)ptr;
-			print("BUS: id %i \n", mp_bus->bus_id);
+			debug_printf("BUS: id %i \n", mp_bus->bus_id);
 			ptr += 8;
 		}else if(*ptr == 2){ // its a IO_APIC
 			mp_ioapic = (struct mp_ext_ioapic *)ptr;
 			if((mp_ioapic->ioapic_flags & 0x01)==1){
 				system.arch.ioapic_addr = (pointer)mp_ioapic->addr;
-				print("IOAPIC: id %i ver: %i addr %p\n", mp_ioapic->ioapic_id,mp_ioapic->ioapic_version,mp_ioapic->addr);
+				debug_printf("IOAPIC: id %i ver: %i addr %p\n", mp_ioapic->ioapic_id,mp_ioapic->ioapic_version,mp_ioapic->addr);
 			}
 			ptr += 8;
 		}else if(*ptr == 3){ // its an IO_INT
@@ -144,10 +144,10 @@ static void __attribute__((section("init"))) apic_setup_devs(void){
 				irq_redirect[mp_extint->src_irq] = mp_extint->dest_intin;
 			ptr += 8;
 		}else if(*ptr == 4){ // its a LOCAL_INT
-			print("LOCAL_INT (%i)\n",*(ptr + 4));
+			debug_printf("LOCAL_INT (%i)\n",*(ptr + 4));
 			ptr += 8;
 		}else{ // something else
-			print("Unknown!!!!! (%i)\n",*ptr);
+			debug_printf("Unknown!!!!! (%i)\n",*ptr);
 			ptr += 8;
 		}
 	}
@@ -156,7 +156,7 @@ static void __attribute__((section("init"))) apic_setup_devs(void){
 int __attribute__((section("init"))) wakeup_AP_via_INIT(u8 phys_apicid,pointer start_eip){
 	bool send_status = false;
 
-	print("Asserting INIT\n");
+	debug_printf("Asserting INIT\n");
 
 	send_status = send_ipi(phys_apicid,0x5,0x0); // send out INIT to phys_apicid
 	// sleep 10ms here (well we should, but oh well)
@@ -166,13 +166,13 @@ int __attribute__((section("init"))) wakeup_AP_via_INIT(u8 phys_apicid,pointer s
 	send_status = send_ipi(phys_apicid,0x6,start_eip >> 12); // do it again
 	// sleep 200ms here (again, i cant be bothered)
 	// should retry if this fails
-	print("After Startup\n");
+	debug_printf("After Startup\n");
 	return send_status;
 }
 
 bool __attribute__((section("init"))) apic_init(void){
 	if(!apic_find()){
-		print("No APIC found so SMP will be broken if we carry on\n");
+		debug_printf("No APIC found so SMP will be broken if we carry on\n");
 		return false;
 	}
 	// local_apic is now set so we can user apic_read/write
@@ -187,14 +187,14 @@ bool __attribute__((section("init"))) apic_init_mm(void){
 	}
 	// One for each apic_id there could be. (It's in use as soon as system.cpu
 	// points to it, even by the page faults that map its memory.)
-	arch_cpu_t *cpu = malloc(256 * sizeof(arch_cpu_t));
+	arch_cpu_t *cpu = mm_malloc(256 * sizeof(arch_cpu_t));
 	memset(cpu, 0, 256 * sizeof(arch_cpu_t));
 	cpu[my_cpu_id()] = system.cpu[my_cpu_id()];
 	system.cpu = cpu;
 	temp = (pointer)local_apic;
-	local_apic = (void *)valloc(4096); // allocate 1 page
-	map_page((pointer)local_apic, temp, WRITABLE | PRESENT);
-	print("APIC: ready, moving to configure the devices\n");
+	local_apic = (void *)mm_valloc(4096); // allocate 1 page
+	paging_map((pointer)local_apic, temp, WRITABLE | PRESENT);
+	debug_printf("APIC: ready, moving to configure the devices\n");
 	apic_setup_devs(); // setup the apic devices (CPU's, IOAPIC's, BUS's, etc)
 	return true;
 }

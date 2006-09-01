@@ -21,10 +21,10 @@ static void load_tss(unsigned processor) {
 }
 
 bool __attribute__((section("init"))) init_tss(void){
-	tsspoint = (tss_t *)valloc(4096*3);
-	map_page((pointer)tsspoint, palloc(), WRITABLE | PRESENT);
-	map_page(((pointer)tsspoint)+0x1000, palloc(), WRITABLE | PRESENT);
-	map_page(((pointer)tsspoint)+0x2000, palloc(), WRITABLE | PRESENT);
+	tsspoint = (tss_t *)mm_valloc(4096*3);
+	paging_map((pointer)tsspoint, mm_phys_alloc(), WRITABLE | PRESENT);
+	paging_map(((pointer)tsspoint)+0x1000, mm_phys_alloc(), WRITABLE | PRESENT);
+	paging_map(((pointer)tsspoint)+0x2000, mm_phys_alloc(), WRITABLE | PRESENT);
 
 	tsspoint->prev = 0x00 & 0xFFFF;
 	tsspoint->esp0 = 0x400400;

@@ -61,7 +61,7 @@ u32 my_cpu_id(void);
 
 void timer_interrupt(u8 irq);
 void task_switch(void);
-bool enqueue_thread(thread_t *t, enum proc_priority pir);
+bool enqueue_thread(thread_t *t); // after the others that can run
 pointer kstack_alloc(void);
 void kstack_free(pointer addr);
 bool task_init(void);

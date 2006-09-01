@@ -30,7 +30,7 @@ bool module_map(pointer index, pointer vaddr, size_t size){
 	module_t *mb_module = mb_info->modules;
 	pointer i;
 	for(i = mb_module[index].module_start; i < mb_module[index].module_end && i < (mb_module[index].module_start + size); i += PAGE_SIZE){
-		map_page(vaddr + (i - mb_module[index].module_start) , i , USER_MODE | PRESENT);
+		paging_map(vaddr + (i - mb_module[index].module_start) , i , USER_MODE | PRESENT);
 	}
 	return true;
 }

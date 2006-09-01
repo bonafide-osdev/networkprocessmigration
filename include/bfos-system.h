@@ -5,8 +5,10 @@
 
 // the one struct that tells us where EVERYTHING is and ALL about it
 typedef struct {
-	pointer memsize; // how much memory do we have total (pointer is always the bitwidth of the processor)
-	pointer memused; // how much memory is currently in use
+	pointer k_virt_start; // where does the kernel's virtual memory start ?
+	pointer k_virt_stop; // where does it end ?
+	pointer u_virt_start; // where does the users virtual memory start ?
+	pointer u_virt_stop; // where does it end ?
 	time_t time; // current kernel time
 	process_t **process; // process list
 	lock p_lock; // lock for the process list

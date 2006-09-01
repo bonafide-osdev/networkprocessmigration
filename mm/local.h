@@ -4,11 +4,4 @@
 // this code is covered by the BGL (BFOS Global License)
 
 bool phys_init_first(void);
-extern pointer mem_bottom; // the first page after the kernel and its modules
-
-struct vblock {
-	pointer start;
-	struct vblock *next;
-	size_t size;
-};
 void vunfree(u32 start, u32 length);

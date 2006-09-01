@@ -18,6 +18,6 @@ bool __attribute__((section("init"))) int_init_mm(void){
 }
 
 bool wait_irq( pointer irq ){
-	print("wait_irq: NOT IMPLEMENTED (%li)\n", irq);
+	debug_printf("wait_irq: NOT IMPLEMENTED (%li)\n", irq);
 	return false;
 }

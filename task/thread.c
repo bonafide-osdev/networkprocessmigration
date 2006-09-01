@@ -23,39 +23,39 @@ bool process_thread_create( cap_id cap , pointer start , pointer stack ){
 bool thread_pause( cap_id cap ){
 	/* cap_t *c = &running_proc()->caps->table[cap.split.index];
 	if(c->kernel.type != thread_cap_t || c->id.split.version != cap.split.version){
-		print("CAP IS WRONG TYPE or VERSION\n");
+		debug_printf("CAP IS WRONG TYPE or VERSION\n");
 		release_lock(&system.p_lock);
 		release_lock(&running_proc()->lock);
 		return false; // bastard, this isnt a valid cap for this op
 	}*/
 	//running_proc()->caps->table[cap.split.index].info.thread->paused = true;
 	// also need to unschedule it
-	print("thread_pause: NOT FINISHED, THREAD NOT ACTUALLY PAUSED (0x%lx)\n", cap.id);
+	debug_printf("thread_pause: NOT FINISHED, THREAD NOT ACTUALLY PAUSED (0x%lx)\n", cap.id);
 	return true;
 }
 
 bool thread_resume( cap_id cap ){
 	//cap_t *c = &running_proc()->caps->table[cap.split.index];
 	/*if(c->kernel.type != thread_cap_t || c->id.split.version != cap.split.version){
-		print("CAP IS WRONG TYPE or VERSION\n");
+		debug_printf("CAP IS WRONG TYPE or VERSION\n");
 		release_lock(&system.p_lock);
 		release_lock(&running_proc()->lock);
 		return false; // bastard, this isnt a valid cap for this op
 	}*/
 	//running_proc()->caps->table[cap.split.index].info.thread->paused = false;
 	// also need to re-schedule it
-	print("thread_resume: NOT FINISHED, THREAD NOT ACTUALLY RESUMED (0x%lx)\n", cap.id);
+	debug_printf("thread_resume: NOT FINISHED, THREAD NOT ACTUALLY RESUMED (0x%lx)\n", cap.id);
 	return false;
 }
 
 bool thread_sleep( pointer msec ){
-	print("thread_sleep: NOT IMPLEMENTED (%li)\n", msec);
+	debug_printf("thread_sleep: NOT IMPLEMENTED (%li)\n", msec);
 	return false;
 }
 
 void thread_delete_self(void){
 	thread_t *t = running_thread();
-	print("thread_delete_self: 0x%lx\n", (pointer)t);
+	debug_printf("thread_delete_self: 0x%lx\n", (pointer)t);
 	arch_thread_delete(t);
 	running_thread() = NULL;
 	arch_idle(); // (unless there's another thread to switch to)
@@ -63,7 +63,7 @@ void thread_delete_self(void){
 }
 
 bool thread_delete( cap_id cap ){
-	print("thread_delete: NOT IMPLEMENTED (0x%lx still exists)\n", cap.id);
+	debug_printf("thread_delete: NOT IMPLEMENTED (0x%lx still exists)\n", cap.id);
 	return false;
 }
 

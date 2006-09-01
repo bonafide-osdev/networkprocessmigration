@@ -10,8 +10,6 @@ system_t system;
 arch_cpu_t default_cpu;
 
 bool __attribute__((section("init"))) system_init(void){
-	system.memsize = 0x0; // no memory yet
-	system.memused = 0x0; // no memory used yet
 	system.process = NULL; // no processes
 	system.p_lock = initial_lock; // setup the process list lock
 	system.process_count = 0x0; // no processes

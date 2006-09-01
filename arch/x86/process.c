@@ -10,8 +10,8 @@ void thread_load(thread_t *t){
 	if(t == NULL){ // nothing else to run: carry on with what was interrupted
 		return;
 	}
-	if(t->process->page_directory != (u32)read_cr3()){
-		write_cr3((void *)t->process->page_directory);
+	if(t->process->page_directory != read_cr3()){
+		write_cr3(t->process->page_directory);
 	}
 	tsspoint->esp0 = (pointer)(&t->kernel_stack.end);
 	if(t->process->kernel){
@@ -27,16 +27,16 @@ process_t *arch_process_create(bool kernel){
 	while(grab_lock(&system.p_lock)) ;
 	slot = system.process_count;
 	// make room for it in the list
-	process_t **old_list = system.process, **new_list = malloc(sizeof(process_t *) * (slot + 1));
+	process_t **old_list = system.process, **new_list = mm_malloc(sizeof(process_t *) * (slot + 1));
 	for(i = 0; i < slot; i++){
 		new_list[i] = old_list[i];
 	}
 	system.process = new_list;
 	if(old_list != NULL){
-		free((pointer)old_list);
+		mm_free((pointer)old_list);
 	}
 	system.process_count++;
-	process_at(slot) = malloc(sizeof(process_t));
+	process_at(slot) = mm_malloc(sizeof(process_t));
 	process_at(slot)->thread = NULL; // no threads
 	process_at(slot)->priority = finished_soon; // default
 	process_at(slot)->caps = cap_create_table(); // setup a cap_table (a page of them)
@@ -45,12 +45,12 @@ process_t *arch_process_create(bool kernel){
 	process_at(slot)->pages = 0; // no pages yet
 	process_at(slot)->ptab = 0; // no page tables yet
 	process_at(slot)->kernel = kernel;
-	process_at(slot)->page_directory = create_pd();
+	process_at(slot)->page_directory = paging_create_pd();
 	process_at(slot)->lock = initial_lock;
-	process_at(slot)->vmc_page = palloc();
+	process_at(slot)->vmc_page = mm_phys_alloc();
 	{ // setup the virtual memory for vus_alloc([size]) to work
-		u32 *temp = valloc(4096);
-		map_page((pointer)temp,process_at(slot)->vmc_page,WRITABLE | PRESENT);
+		u32 *temp = mm_valloc(4096);
+		paging_map((pointer)temp,process_at(slot)->vmc_page,WRITABLE | PRESENT);
 		for(i = 0;i < 32;i++){
 			temp[i] = 0xFFFFFFFF;
 		}
@@ -58,9 +58,9 @@ process_t *arch_process_create(bool kernel){
 			temp[i] = 0;
 		}
 		temp[1021] = 0xFFFFFFFF;
-		free((pointer)temp);
+		mm_free((pointer)temp);
 	}
-	print("created process: %i\npd = 0x%lx\ndispatcher = NONE\n",slot,process_at(slot)->page_directory);
+	debug_printf("created process: %i\npd = 0x%lx\ndispatcher = NONE\n",slot,process_at(slot)->page_directory);
 	release_lock(&system.p_lock);
 	return process_at(slot);
 }
@@ -73,23 +73,23 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	while(grab_lock(&system.p_lock)) ;
 	while(grab_lock(&p->lock)) ;
 	release_lock(&system.p_lock);
-	print("expanding p->thread\n");
+	debug_printf("expanding p->thread\n");
 	thread_t **temp = p->thread;
-	p->thread = malloc(sizeof(thread_t *) * (p->rtc + 1));
+	p->thread = mm_malloc(sizeof(thread_t *) * (p->rtc + 1));
 	if (temp) {
 		for(i = 0; i < p->rtc; i++){ // copy the old threads into the new list
 			p->thread[i] = temp[i];
 		}
-		free((pointer)temp);
+		mm_free((pointer)temp);
 	}
-	thread_t *t = p->thread[p->rtc] = malloc(sizeof(thread_t));
+	thread_t *t = p->thread[p->rtc] = mm_malloc(sizeof(thread_t));
 	p->rtc++;
 	t->empty = false;
 	t->process = p;
 	t->times_scheduled = 0; // not yet run
 	t->user_stack = stack;
 	t->lock = initial_lock;
-	print("new thread is at 0x%lx (%li)\n",(pointer)t,(p->rtc-1));
+	debug_printf("new thread is at 0x%lx (%li)\n",(pointer)t,(p->rtc-1));
 
 	if(p->kernel){
 #define r(X) ((task_stack_t *)(t->user_stack - sizeof(task_stack_t)))->X
@@ -124,9 +124,9 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	running_thread() = (thread_t *)t_t;
 	release_lock(&p->lock);
 	if(real_thread){
-		enqueue_thread(t, p->priority);
+		enqueue_thread(t);
 	}
-	print("thread(0x%lx, 0x%lx, %s)\n",start,stack,(real_thread) ? "true" : "false");
+	debug_printf("thread(0x%lx, 0x%lx, %s)\n",start,stack,(real_thread) ? "true" : "false");
 	return c;
 }
 
@@ -145,7 +145,7 @@ void arch_thread_delete(thread_t *t){
 		}
 	}
 	release_lock(&p->lock);
-	free((pointer)t);
+	mm_free((pointer)t);
 }
 
 static void idle(void){

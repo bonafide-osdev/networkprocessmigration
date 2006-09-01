@@ -22,12 +22,12 @@ static void write_ioapic(u32 reg, u32 value)
 
 bool __attribute__((section("init"))) ioapic_init(void){
 	if(system.arch.ioapic_addr == 0){ // it hasnt been found
-		print("ioapic: doesnt have a valid address\n");
+		debug_printf("ioapic: doesnt have a valid address\n");
 		return false;
 	}
 	pointer temp = system.arch.ioapic_addr;
-	system.arch.ioapic_addr = (pointer)valloc(4096);
-	map_page(system.arch.ioapic_addr, temp, WRITABLE | PRESENT);
+	system.arch.ioapic_addr = (pointer)mm_valloc(4096);
+	paging_map(system.arch.ioapic_addr, temp, WRITABLE | PRESENT);
 	disable_pic(); // the IRQs come here now
 	int i;
 
@@ -58,7 +58,7 @@ bool __attribute__((section("init"))) ioapic_init(void){
 
 void ioapic_inton(u8 irq){
 	if(irq >= 16){
-		print("IOAPIC: trying to turn on irq %i which is too high\n",irq);
+		debug_printf("IOAPIC: trying to turn on irq %i which is too high\n",irq);
 		return;
 	}
 	struct ioapic_route route;
@@ -71,7 +71,7 @@ void ioapic_inton(u8 irq){
 
 void ioapic_intoff(u8 irq){
 	if(irq >= 16){
-		print("IOAPIC: trying to turn on irq %i which is too high\n",irq);
+		debug_printf("IOAPIC: trying to turn on irq %i which is too high\n",irq);
 		return;
 	}
 	struct ioapic_route route;

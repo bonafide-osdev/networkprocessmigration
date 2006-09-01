@@ -21,97 +21,97 @@ void smp_entry(void);
 void entry(void){
 	next_kstack = &initial_stack2[1023];
 	init_debug(); // setup the arch-dependant debug
-	print("NPM (network process migration), a kernel for BFOS\nStarting up\n");
-	print("system: ");
+	debug_printf("NPM (network process migration), a kernel for BFOS\nStarting up\n");
+	debug_printf("system: ");
 	if(!system_init()){
-		print("FAILED\n");
+		debug_printf("FAILED\n");
 		goto hlt;
 	}
-	print("OK\nTime: ");
+	debug_printf("OK\nTime: ");
 	if(!time_init()){
-		print("FAILED\n");
+		debug_printf("FAILED\n");
 		goto hlt;
 	}
-	print("OK\nInterrupts: ");
+	debug_printf("OK\nInterrupts: ");
 	if(!int_init()){
-		print("FAILED\n");
+		debug_printf("FAILED\n");
 		goto hlt;
 	}
-	print("success\nMM: ");
+	debug_printf("success\nMM: ");
 	if(!mm_init()){
-		print("FAILED");
+		debug_printf("FAILED");
 		goto hlt;
 	}
-	print("success\nINT: (post MM)");
+	debug_printf("success\nINT: (post MM)");
 	if(!int_init_mm()){
-		print("FAILED");
+		debug_printf("FAILED");
 		goto hlt;
 	}
-	print("OK\nTasking: \n");
+	debug_printf("OK\nTasking: \n");
 	if(!task_init()){
-		print("FAILED");
+		debug_printf("FAILED");
 		goto hlt;
 	}
-	print("success\nCAP: ");
+	debug_printf("success\nCAP: ");
 	if(!cap_init()){
-		print("FAILED");
+		debug_printf("FAILED");
 		goto hlt;
 	}
-	print("success\nIPC: ");
+	debug_printf("success\nIPC: ");
 	if(!ip_init()){
-		print("FAILED");
+		debug_printf("FAILED");
 		goto hlt;
 	}
-	print("sucess\n");
+	debug_printf("sucess\n");
 	if(mb_info->module_count >= 1) {
 		/* Create a task using the 1st multiboot module */
 		module_t *mb_module = mb_info->modules;
-		print("Loading module %s\n", mb_module->name);
+		debug_printf("Loading module %s\n", mb_module->name);
 		/* ### - it stops running somewhere between here */
 		process_t *p = arch_process_create(false);
 		if(p == NULL){
-			print("EROR\n");
+			debug_printf("EROR\n");
 		}
 		running_thread() = arch_thread_create(p, 0, 0, false)->info.thread;
 		if(running_thread() == NULL){
-			print("ERROR\n");
+			debug_printf("ERROR\n");
 		}
-		u32 cr3 = (pointer)read_cr3();
-		print("cr3 = 0x%lx (0x%lx)\n",cr3,p->page_directory);
-		write_cr3((u32 *)p->page_directory);
+		u32 cr3 = read_cr3();
+		debug_printf("cr3 = 0x%lx (0x%lx)\n",cr3,p->page_directory);
+		write_cr3(p->page_directory);
 		/* and here */
 		/* Should do address sanity checks, but blah.. */
-		print("image\n");
+		debug_printf("image\n");
 		unsigned int *image = (unsigned int *)mb_module->module_start;
 		if(image[0] == 0x12345678) {
 			/* We can load this */
-			print("\tMagic ok\n");
-			print("\tLoad address = %x\n", image[1]);
-			print("\tText/data end = %x\n", image[2]);
-			print("\tBSS start = %x\n", image[3]);
-			print("\tBSS end = %x\n", image[4]);
-			print("\tEntry point = %x\n", image[5]);
+			debug_printf("\tMagic ok\n");
+			debug_printf("\tLoad address = %x\n", image[1]);
+			debug_printf("\tText/data end = %x\n", image[2]);
+			debug_printf("\tBSS start = %x\n", image[3]);
+			debug_printf("\tBSS end = %x\n", image[4]);
+			debug_printf("\tEntry point = %x\n", image[5]);
 			/* Allocate t/d */
 			if(vus_falloc(image[1], image[2]-image[1]) == false) {
-				print("Failed to vus_falloc mem for td\n");
+				debug_printf("Failed to vus_falloc mem for td\n");
 				goto hlt;
 			}
 			/* Copy over */
 			memcpy((void *)image[1], image, image[2]-image[1]);
 			/* Allocate & clear the BSS */
 			if(vus_falloc(image[3], image[4]-image[3]) == false) {
-				print("Failed to vus_falloc mem for BSS\n");
+				debug_printf("Failed to vus_falloc mem for BSS\n");
 				goto hlt;
 			}
 			memset((u32 *)image[3], 0, image[4]-image[3]);
 			arch_thread_create(p, image[5], 0, true);
 			running_thread() = NULL;
 		} else {
-			print("\tBad voodoo\n");
+			debug_printf("\tBad voodoo\n");
 		}
-		write_cr3((u32 *)cr3);
+		write_cr3(cr3);
 	} else {
-		print("Not loading anything\n");
+		debug_printf("Not loading anything\n");
 	}
 	while(1){
 		__asm__ volatile("sti; hlt");
@@ -121,5 +121,5 @@ hlt:
 }
 
 void smp_entry(void){
-	print("NPM started on another CPU");
+	debug_printf("NPM started on another CPU");
 }

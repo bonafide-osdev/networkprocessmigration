@@ -40,18 +40,18 @@ static bool expand_table(cap_table_t *t){
 	size_t old_size = t->size;
 	size_t used = old_size * sizeof(cap_t);
 	size_t bytes = ((used + PAGE_SIZE - 1) / PAGE_SIZE + 1) * PAGE_SIZE;
-	cap_t *bigger = valloc(bytes);
+	cap_t *bigger = mm_valloc(bytes);
 	if(bigger == NULL){
 		return false;
 	}
 	for(pointer i = 0; i < bytes; i += PAGE_SIZE){
-		pointer page = palloc();
-		map_page((pointer)bigger + i, page, WRITABLE | PRESENT);
-		pfree(page); // the mapping keeps it now
+		pointer page = mm_phys_alloc();
+		paging_map((pointer)bigger + i, page, WRITABLE | PRESENT);
+		mm_phys_free(page); // the mapping keeps it now
 	}
 	if(old != NULL){
 		memcpy(bigger, old, used);
-		free((pointer)old);
+		mm_free((pointer)old);
 	}
 	t->table = bigger;
 	t->size = bytes / sizeof(cap_t);
@@ -89,14 +89,14 @@ cap_t *cap_create_p(process_t *p, enum cap_type type){
 }
 
 cap_table_t *cap_create_table(void){
-	cap_table_t *t = malloc(sizeof(cap_table_t));
+	cap_table_t *t = mm_malloc(sizeof(cap_table_t));
 	if(t == NULL){
 		return NULL;
 	}
 	t->table = NULL;
 	t->size = 0;
 	if(!expand_table(t)){
-		free((pointer)t);
+		mm_free((pointer)t);
 		return NULL;
 	}
 	return t;
@@ -147,7 +147,7 @@ static process_t *cap_target(cap_id cap){
 		ipmm_cap_object_t *imo = c->info.imo;
 		return (imo->proc[0] == running_proc() && imo->cap[0].id == c->id.id) ? imo->proc[1] : imo->proc[0];
 	}
-	print("CAP: can't use type %i to give things to\n", c->kernel.type);
+	debug_printf("CAP: can't use type %i to give things to\n", c->kernel.type);
 	return NULL;
 }
 
@@ -155,7 +155,7 @@ static process_t *cap_target(cap_id cap){
 // cap_id[2]: ours, then theirs
 bool cap_create_us( cap_id cap , pointer caps , enum cap_type type ){
 	if(type != ipc_cap_t && type != ipmm_cap_t){
-		print("Cannot create cap of this type\n");
+		debug_printf("Cannot create cap of this type\n");
 		return false;
 	}
 	while(grab_lock(&system.p_lock)) ;
@@ -206,7 +206,7 @@ cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 	// (a copy, as cap_create_p can move the table)
 	cap_t moving = running_proc()->caps->table[cap_donate.split.index];
 	if(moving.kernel.type != process_cap_t && moving.kernel.type != ipc_cap_t){
-		print("cap_move: CANT MOVE TYPE %i yet\n", moving.kernel.type);
+		debug_printf("cap_move: CANT MOVE TYPE %i yet\n", moving.kernel.type);
 		release_lock(&system.p_lock);
 		return none;
 	}

@@ -49,7 +49,7 @@ void irq_handler(unsigned long irq) {
 	}
 	
 	if(irq != 0)
-		print("Got IRQ %li\n", irq);
+		debug_printf("Got IRQ %li\n", irq);
 
 	// First of all check if the kernel wants to do anything with it
 	if (irq_handlers[irq])
@@ -57,7 +57,7 @@ void irq_handler(unsigned long irq) {
 
 	// then wake the thread that's waiting for it (just the once: it waits again)
 	if(task_pt[irq] != NULL){
-		enqueue_thread(task_pt[irq], finished_yesterday);
+		enqueue_thread(task_pt[irq]);
 		task_pt[irq] = NULL;
 		if(irq_handlers[irq] == 0){ // only mask if the kernel's NOT using it too
 			mask_irq(irq);

@@ -28,7 +28,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 			// cant do this yet (bad pmm)
 			pointer umem = vus_alloc(b);
 			if(grab_range( a , b )){
-				map_range( umem , a , b );
+				paging_map_range( umem , a , b );
 				return umem;
 			} else {
 				vus_free( umem , b );
@@ -37,7 +37,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 			break;
 		case 3: // virt_copy ( src , dest , size );
 			if( check_addr(a , c) && check_addr(b , c) ){
-				return map_vrange( b , a , c );
+				return paging_map_vrange( b , a , c );
 			} else {
 				return false;
 			}
@@ -193,7 +193,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 			return wait_irq( a );
 			break;
 		default: 
-			print("DIDNT understand %li\n",id);
+			debug_printf("DIDNT understand %li\n",id);
 			return false;
 			break;
 	}

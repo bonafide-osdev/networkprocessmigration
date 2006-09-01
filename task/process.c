@@ -12,7 +12,7 @@ cap_id process_create( bool force_local , pointer machine_type , size_t mt_size 
 	if(!force_local && (bhost = better_host()) != BADHOST){
 		// ok bhost is better to run a new process on
 		// so we will send it there
-		print("process_create: network start NOT IMPLEMENTED\n");
+		debug_printf("process_create: network start NOT IMPLEMENTED\n");
 		return (cap_id){ 0 };
 	}else{
 		// either localhost was forced, or we are the best host to start on
@@ -34,15 +34,15 @@ bool process_map( cap_id cap , pointer start , pointer lstart , size_t size ){
 	}
 	process_t *me = running_proc();
 	process_t *to = me->caps->table[cap.split.index].info.process;
-	// (map_page and vus_falloc work on the running process)
+	// (paging_map and vus_falloc work on the running process)
 	running_proc() = to;
 	vus_falloc(start, size);
 	running_proc() = me;
 	for(pointer i = 0; i < size; i += PAGE_SIZE){
 		(void)*(volatile char *)(lstart + i); // (page it in)
-		pointer page = paddr_page(lstart + i) & 0xFFFFF000;
+		pointer page = paging_phys_addr(lstart + i);
 		running_proc() = to;
-		map_page(start + i , page , USER_MODE | PRESENT);
+		paging_map(start + i , page , USER_MODE | PRESENT);
 		running_proc() = me;
 	}
 	return true;

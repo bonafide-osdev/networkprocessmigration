@@ -7,10 +7,14 @@
 #include "local.h"
 
 bool __attribute__((section("init"))) mm_init(void){
+	system.k_virt_start = 0x400000;
+	system.k_virt_stop = PHYS_MEM_INFO;
+	system.u_virt_start = KERNEL_END + 1;
+	system.u_virt_stop = 0xFFC00000; // (the page tables are after it)
 	phys_init_first();
-	init_paging();
+	paging_init();
 	phys_init();
-	virt_init();
-	init_paging_mm();
+	mm_virt_init();
+	paging_init_mm();
 	return true;
 }

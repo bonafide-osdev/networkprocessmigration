@@ -6,46 +6,42 @@
 #include "bfos-all.h"
 #include "local.h"
 
-static thread_t *thread_q[finished_never + 1];
+// The threads that can run
+static thread_t *thread_s; // start (next to run)
+static thread_t *thread_e; // end (add onto here)
 static thread_t *sleep_q;
 static thread_t *wait_ipc;
 
 bool __attribute__((section("init"))) queues_init(void){
-	int i;
-	for(i = 0; i <= finished_never; i++){
-		thread_q[i] = NULL;
-	}
-	print("thread_q: is ready!\n");
+	thread_s = thread_e = NULL;
+	debug_printf("thread_q: is ready!\n");
 	sleep_q = NULL;
 	wait_ipc = NULL;
 	return true;
 }
 
-bool enqueue_thread(thread_t *t, enum proc_priority pir){
-	thread_t *n = thread_q[pir];
-	if(n == NULL){
-		thread_q[pir] = t;
-		t->next = NULL;
-		t->prev = NULL;
+bool enqueue_thread(thread_t *t){
+	t->next = NULL;
+	t->prev = thread_e;
+	if(thread_e != NULL){
+		thread_e->next = t;
 	}else{
-		while(n->next != NULL) n = n->next;
-		n->next = t;
-		t->prev = n;
-		t->next = NULL;
+		thread_s = t;
 	}
+	thread_e = t;
 	return true;
 }
 
 thread_t *find_runnable(void){
-	int i = 0;
-	thread_t *t;
-	while(i <= finished_never && thread_q[i] == NULL) i++;
-	if(i > finished_never){
+	thread_t *t = thread_s;
+	if(t == NULL){
 		return NULL;
+	}
+	thread_s = t->next;
+	if(thread_s != NULL){
+		thread_s->prev = NULL;
 	}else{
-		t = thread_q[i];
-		thread_q[i] = thread_q[i]->next;
-		if(thread_q[i] != NULL) thread_q[i]->prev = NULL;
+		thread_e = NULL;
 	}
 	return t;
 }
@@ -64,7 +60,7 @@ void sched_tick(void){ // one tick goes by
 	}
 	if(sleep_q->next == NULL){
 		if(sleep_q->sleep_till <= get_time()){
-			enqueue_thread(sleep_q, sleep_q->process->priority);
+			enqueue_thread(sleep_q);
 			sleep_q = NULL;
 		} // else do nothing
 		return;
@@ -74,7 +70,7 @@ void sched_tick(void){ // one tick goes by
 		sleep_q = sleep_q->next;
 		if (t) {
 			if (t->sleep_till <= get_time())
-				enqueue_thread(t, t->process->priority);
+				enqueue_thread(t);
 			else{
 				t->next = n;
 				n = t;

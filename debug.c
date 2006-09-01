@@ -103,7 +103,7 @@ int sprintf(char * buffer, const char * format, ...)
 
 static char format[4096];
 
-void print(char const *string, ...){
+void printf(char const *string, ...){
 	int i;
 
 	va_list args;

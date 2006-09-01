@@ -66,7 +66,7 @@ bool __attribute__((section("init"))) init_time(void){
 
 bool __attribute__((section("init"))) init_int(void){
 	if(!idt_init()){
-		print("init_idt(): FAILED\n");
+		debug_printf("init_idt(): FAILED\n");
 		return false;
 	}
 	apic_init();
@@ -78,25 +78,25 @@ bool __attribute__((section("init"))) init_int_mm(void){
 	// Start up the PIC first, so we don't get interrupts from it
 	// that were triggered before we set the APIC up.
 	if (!pic_init()) {
-		print("init_pic(): FAILED\n");
+		debug_printf("init_pic(): FAILED\n");
 		return false;
 	}
 	if(!apic_init_mm()){
-		print("init_apic(): failed\n");
+		debug_printf("init_apic(): failed\n");
 		if(!pic_init()){
-			print("init_pic(): FAILED\n");
+			debug_printf("init_pic(): FAILED\n");
 			return false;
 		}else{
-			print("using pic instead\n");
+			debug_printf("using pic instead\n");
 		}
 	}else{
 		if(!ioapic_init()){
-			print("init_ioapic(): failed");
+			debug_printf("init_ioapic(): failed");
 			if(!pic_init()){
-				print("init_pic(): FAILED\n");
+				debug_printf("init_pic(): FAILED\n");
 				return false;
 			}else{
-				print("using pic instead\n");
+				debug_printf("using pic instead\n");
 			}
 		}
 	}
