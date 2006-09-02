@@ -63,9 +63,14 @@ void entry(void){
 		goto hlt;
 	}
 	debug_printf("sucess\n");
-	if(mb_info->module_count >= 1) {
-		/* Create a task using the 1st multiboot module */
-		module_t *mb_module = mb_info->modules;
+	/* Create a task using the loader, a multiboot module */
+	module_t *mb_module = NULL;
+	for(u32 i = 0; i < mb_info->module_count && mb_module == NULL; i++) {
+		if(strcmp(mb_info->modules[i].name, "loader.bin") == 0) {
+			mb_module = &mb_info->modules[i];
+		}
+	}
+	if(mb_module != NULL) {
 		debug_printf("Loading module %s\n", mb_module->name);
 		/* ### - it stops running somewhere between here */
 		process_t *p = arch_process_create(false);
@@ -111,7 +116,7 @@ void entry(void){
 		}
 		write_cr3(cr3);
 	} else {
-		debug_printf("Not loading anything\n");
+		debug_printf("Couldn't find the loader\n");
 	}
 	while(1){
 		__asm__ volatile("sti; hlt");
