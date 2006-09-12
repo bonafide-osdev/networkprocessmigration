@@ -57,6 +57,10 @@ typedef struct task_stack_s {
 	u32 end;
 } task_stack_t;
 
+typedef struct task_fpu_s {
+	u32 data[128]; // all the data from the fpu && sse (512bytes)
+} __attribute__((aligned(16))) task_fpu_t;
+
 typedef struct tss_s {
 	u32 prev;
 	u32 esp0;

@@ -8,7 +8,7 @@ C_CODE = main.c debug.c system.c multiboot.c time.c \
 	ip/ip_main.c ip/ipc.c ip/ipmm.c cap/cap_main.c \
 	mm/mm_main.c mm/paging.c mm/phys.c mm/virt.c net/net_main.c \
 	$(addprefix arch/$(ARCH)/, process.c init.c debug.c cmos.c paging.c tss.c \
-	int/idt.c int/pic.c int/apic.c int/io_apic.c)
+	int/idt.c int/fpu.c int/cpuid.c int/pic.c int/apic.c int/io_apic.c)
 ASM_CODE = $(addprefix arch/$(ARCH)/, start.s helpers.s locks.s int/handlers.s)
 CLEAN = kernel.bin kernel.elf kernel.elf.map ksyms.elf ksyms.elf.map ksyms.s ksyms.o
 
@@ -25,6 +25,9 @@ include $(BUILD_HELPERS)/Makefile.common
 
 # (backtraces follow the frame pointers, which the helpers leave out)
 CFLAGS += -fno-omit-frame-pointer
+
+# (what's in the FPU and SSE registers belongs to a program)
+CFLAGS += -mgeneral-regs-only
 
 # It's linked twice: ksyms.elf has an empty table of the kernel's functions
 # (.ksyms, for backtraces), which can only be made once it's linked, and

@@ -39,8 +39,7 @@ bool __attribute__((section("init"))) task_init(void){
 	kstack_list[8] = (pointer)next_kstack; // set it to the existing kstack
 	// setup the process tree (really should find a better way)
 	queues_init();
-	init_task();
-	return true;
+	return init_task();
 }
 
 void timer_interrupt(u8 irq) { // call me every 1/100th of a second

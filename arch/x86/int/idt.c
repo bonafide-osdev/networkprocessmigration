@@ -118,6 +118,17 @@ u32 interrupt_handler(u32 stack) {
 		case 0xE:
 			pagefault_handler();
 			break;
+		case 0x7:
+			if(!(curr_stack->cs & 3)){ // (the kernel doesn't use it)
+				do_print();
+				fail();
+			}
+			fpu_use();
+			break;
+		case 0x10:
+		case 0x13:
+			fpu_fault();
+			break;
 		default:
 			debug_printf("DIDNT UNDERSTAND 0x%x\n",current_int);
 			do_print();
@@ -125,7 +136,9 @@ u32 interrupt_handler(u32 stack) {
 			break;
 	}
 	if(switch_threads){
+		fpu_save();
 		task_switch();
+		fpu_restore();
 	}
 	while(grab_lock(&kstack_lock)) ;
 	

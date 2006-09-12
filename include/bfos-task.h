@@ -12,6 +12,7 @@ typedef struct thread_s {
 	// Context information
 	task_stack_t kernel_stack; // my stack for when i end up in kernel mode
 	pointer user_stack; // user-mode stack
+	struct task_fpu_s *fpu_data; // fpu and sse data for save/restore, or NULL if it hasn't used them
 
 	// The number of times this thread has run
 	int times_scheduled;

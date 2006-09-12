@@ -88,6 +88,7 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	t->process = p;
 	t->times_scheduled = 0; // not yet run
 	t->user_stack = stack;
+	t->fpu_data = NULL; // hasn't used the fpu yet
 	t->lock = initial_lock;
 	debug_printf("new thread is at 0x%x (%i)\n",(pointer)t,(p->rtc-1));
 
@@ -145,6 +146,9 @@ void arch_thread_delete(thread_t *t){
 		}
 	}
 	release_lock(&p->lock);
+	if(t->fpu_data != NULL){
+		virt_free((pointer)t->fpu_data);
+	}
 	virt_free((pointer)t);
 }
 

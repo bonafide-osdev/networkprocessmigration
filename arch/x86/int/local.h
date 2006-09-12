@@ -167,3 +167,11 @@ void ioapic_inton(u8 irq);
 void ioapic_intoff(u8 irq);
 
 void irq_handler(u32 irq);
+
+bool cpuid_check_flag(u8 id);
+
+bool fpu_init(void);
+void fpu_use(void); // for a thread that hasn't
+void fpu_save(void);
+void fpu_restore(void);
+void fpu_fault(void);

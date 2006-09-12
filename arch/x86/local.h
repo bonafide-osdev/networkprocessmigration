@@ -11,6 +11,11 @@ u8 date_read(u8 num);
 void init_paging_asm(void);
 void resetpg(pointer addr);
 pointer read_cr2(void);
+u32 read_cr0(void);
+void write_cr0(u32 cr0);
+void clear_ts(void); // let the FPU be used
+u32 read_cr4(void);
+void write_cr4(u32 cr4);
 void pagefault_handler(void);
 
 extern u32 tss_offset;
