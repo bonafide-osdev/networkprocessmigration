@@ -95,6 +95,7 @@ cap_table_t *cap_create_table(void){
 	}
 	t->table = NULL;
 	t->size = 0;
+	t->dropped = NULL;
 	if(!expand_table(t)){
 		virt_free((pointer)t);
 		return NULL;
@@ -102,16 +103,20 @@ cap_table_t *cap_create_table(void){
 	return t;
 }
 
-bool cap_check(cap_id cap, int type){
-	cap_table_t *t = running_proc()->caps;
+static bool cap_in_table(cap_table_t *t, cap_id cap){
 	if(cap.split.index >= t->size){
 		return false;
 	}
 	cap_t *c = &t->table[cap.split.index];
-	if(c->id.id != cap.id || c->kernel.type == free_cap_t){
+	return c->id.id == cap.id && c->kernel.type != free_cap_t && c->kernel.type != dead_cap_t;
+}
+
+bool cap_check(cap_id cap, int type){
+	cap_table_t *t = running_proc()->caps;
+	if(!cap_in_table(t, cap)){
 		return false;
 	}
-	return type == any_cap_t || (int)c->kernel.type == type;
+	return type == any_cap_t || (int)t->table[cap.split.index].kernel.type == type;
 }
 
 // Put a cap back in its table's free list
@@ -120,7 +125,15 @@ static void cap_delete(cap_table_t *t, cap_id cap){
 	if(c->kernel.type == ipc_cap_t && c->info.ico != NULL){
 		ipc_cap_object_t *ico = c->info.ico;
 		int side = (ico->proc[0] != NULL && ico->proc[0]->caps == t && ico->cap[0].id == c->id.id) ? 0 : 1;
-		ipc_object_close(ico, side);
+		ipc_mesg_t *im = ipc_object_close(ico, side);
+		if(im != NULL){
+			ipc_mesg_t *last = im;
+			while(last->next != NULL){
+				last = last->next;
+			}
+			last->next = t->dropped;
+			t->dropped = im;
+		}
 	}
 	if(c->id.split.version >= 0xFFE){
 		// its versions are used up: someone could still have an old id
@@ -131,6 +144,22 @@ static void cap_delete(cap_table_t *t, cap_id cap){
 	c->info.free.next = t->first_free_cap;
 	t->first_free_cap.id = 0;
 	t->first_free_cap.split.index = cap.split.index;
+}
+
+// Delete a cap, and the caps in the messages that were waiting for it: nobody
+// will know their ids now. (Each one can add more messages)
+static void delete_caps(cap_table_t *t, cap_id cap){
+	cap_delete(t, cap);
+	while(t->dropped != NULL){
+		ipc_mesg_t *im = t->dropped;
+		t->dropped = im->next;
+		for(size_t i = im->cdone; i < im->clen; i++){
+			if(cap_in_table(t, im->caps[i])){
+				cap_delete(t, im->caps[i]);
+			}
+		}
+		virt_free((pointer)im);
+	}
 }
 
 // The process that a cap can give things to (its own, or an IPC cap's other end)
@@ -210,6 +239,12 @@ cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 		release_lock(&system.p_lock);
 		return none;
 	}
+	if(moving.kernel.type == ipc_cap_t && ipc_object_has_caps(moving.info.ico, ipc_object_end(moving.info.ico, running_proc(), cap_donate))){
+		// they're ours, so whoever gets it couldn't use them
+		debug_printf("cap_move: RECEIVE THE CAPS WAITING FOR IT first\n");
+		release_lock(&system.p_lock);
+		return none;
+	}
 	cap_t *new = cap_create_p(to, moving.kernel.type);
 	if(new == NULL){
 		release_lock(&system.p_lock);
@@ -235,7 +270,7 @@ cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 // (an IPC cap's other end isn't told: what it sends is refused)
 bool cap_destroy( cap_id cap ){
 	while(grab_lock(&system.p_lock)) ;
-	cap_delete(running_proc()->caps, cap);
+	delete_caps(running_proc()->caps, cap);
 	release_lock(&system.p_lock);
 	return true;
 }

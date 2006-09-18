@@ -107,7 +107,7 @@ u32 interrupt_handler(u32 stack) {
 		irq_handler(current_int - 0x20);
 		switch_threads = true;
 	} else if(current_int >= 0x30 && current_int < 0x50){
-		pointer ret = syscall_do(current_int - 0x30, curr_stack->eax, curr_stack->esi, curr_stack->ecx, curr_stack->edx);
+		pointer ret = syscall_do(current_int - 0x30, curr_stack->eax, curr_stack->esi, curr_stack->ecx, curr_stack->edx, curr_stack->edi);
 		curr_stack->eax = ret; // (after it, as the thread can end itself)
 	} else switch(current_int){
 		case 0x6:

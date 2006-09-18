@@ -11,7 +11,12 @@ bool __attribute__((section("init"))) syscalls_init(void){
 	return true;
 }
 
-pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
+// Is there an array of caps there ? (or none)
+static bool check_caps(pointer address, pointer count){
+	return count == 0 || (count <= IPC_SIZE / sizeof(cap_id) && check_addr(address, count * sizeof(cap_id)));
+}
+
+pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, pointer e){
 	switch(id){
 		case 0: // balloc ( size )
 			return vus_alloc(a);
@@ -77,23 +82,23 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d){
 				return false;
 			}
 			break;
-		case 9: // ipc_reply ( cap , message , size );
-			if( check_addr(b , c) && check_cap(a , ipc_cap_t) ){
-				return ipc_reply( (cap_id){ a } , b , c );
+		case 9: // ipc_reply ( cap , message , size , transfer , transfer_max );
+			if( check_addr(b , c) && check_caps(d , e) && check_cap(a , ipc_cap_t) ){
+				return ipc_reply( (cap_id){ a } , b , c , (cap_id *)d , e );
 			} else {
 				return false;
 			}
 			break;
-		case 10: // ipc_recv ( cap , message , size , block );
-			if( check_addr(b , c) && check_addr(a , sizeof(cap_id)) ){
-				return ipc_recv( (cap_id *)a , b , c , d);
+		case 10: // ipc_recv ( cap , message , size * 2 + block , transfer , transfer_max );
+			if( check_addr(b , c >> 1) && check_caps(d , e) && check_addr(a , sizeof(cap_id)) ){
+				return ipc_recv( (cap_id *)a , b , c >> 1 , (cap_id *)d , e , c & 1 );
 			} else {
 			 	return false;
 			}
 			break;
-		case 11: // ipc_send ( cap , message , size );
-			if( check_addr(b , c) && check_cap(a , ipc_cap_t) ){
-				return ipc_send( (cap_id){ a } , b , c );
+		case 11: // ipc_send ( cap , message , size , transfer , transfer_max );
+			if( check_addr(b , c) && check_caps(d , e) && check_cap(a , ipc_cap_t) ){
+				return ipc_send( (cap_id){ a } , b , c , (cap_id *)d , e );
 			} else {
 				return false;
 			}

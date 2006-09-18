@@ -11,7 +11,7 @@ typedef void (*kernel_irq_handler)(u8 irq);
 bool int_init(void);
 bool int_init_mm(void);
 
-pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d);
+pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, pointer e);
 
 // arch specific
 bool init_int(void);

@@ -3,13 +3,22 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
+// A message that's waiting to be received
+typedef struct ipc_mesg_s {
+	size_t len; // length of data
+	size_t clen; // how many caps (if any) are included ?
+	size_t done, cdone; // how much of them has been received
+	struct ipc_mesg_s *next; // next mesg (if any)
+	cap_id *caps; // list of caps, whose ids are the receiver's already (after the data)
+	u8 data[];
+} ipc_mesg_t;
+
 // What the caps at both ends of an IPC connection share. End i is gone (its
 // cap was destroyed) when proc[i] is NULL
 typedef struct ipc_cap_object_s {
 	bool dual_object; // are we mirrored somewhere else (remote host is other end)
-	void *buffer[2]; // what's waiting for each end to receive it
-	size_t buff_size[2]; // how much of each buffer is used
-	size_t buff_msize[2]; // max size of each buffer
+	ipc_mesg_t *mesgs[2]; // one message queue for each end
+	size_t waiting[2]; // how much memory each queue uses
 	struct process_s *proc[2]; // which 2 processes use this object
 	struct thread_s *thread[2]; // which threads are waiting for this object
 	cap_id cap[2]; // what the capid's are in each process
@@ -24,12 +33,13 @@ typedef struct ipmm_cap_object_s {
 	cap_id cap[2]; // what the capid's are in each process
 } ipmm_cap_object_t;
 
-#define IPC_SIZE 2048 // how much can wait to be received (half a page)
+#define IPC_SIZE 16384 // how much memory the messages waiting for an end can use
 
 // stuff used by syscalls.c
-bool ipc_reply( cap_id cap , pointer message, size_t size );
-size_t ipc_recv( cap_id *cap , pointer message , size_t size , bool block );
-size_t ipc_send( cap_id cap , pointer message , size_t size );
+// (the caps in 'transfer', if any, go with the message: see libos's syscalls.c)
+bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max );
+size_t ipc_recv( cap_id *cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool block );
+size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max );
 
 cap_id ipmm_create( cap_id cap , size_t size );
 bool ipmm_details( cap_id cap , pointer address , pointer size , pointer endian );
@@ -43,5 +53,8 @@ ipc_cap_object_t *ipc_object_create( cap_id caps[2] , struct process_s *proc[2] 
 ipmm_cap_object_t *ipmm_object_create( cap_id caps[2] , struct process_s *proc[2] );
 // Which end of it a process's cap is, or -1
 int ipc_object_end( ipc_cap_object_t *ico , struct process_s *p , cap_id cap );
-// An end's cap is gone. It's freed when they both are
-void ipc_object_close( ipc_cap_object_t *ico , int side );
+// Are there caps in the messages waiting for this end ?
+bool ipc_object_has_caps( ipc_cap_object_t *ico , int side );
+// An end's cap is gone. It's freed when they both are. Returns the messages that
+// were waiting for that end, to be freed: it owns the caps in them (from cdone on)
+ipc_mesg_t *ipc_object_close( ipc_cap_object_t *ico , int side );

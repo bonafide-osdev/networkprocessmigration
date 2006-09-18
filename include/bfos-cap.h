@@ -61,6 +61,7 @@ typedef struct cap_table_s {
 	cap_t * table;
 	u32 size;
 	cap_id first_free_cap;
+	struct ipc_mesg_s *dropped; // messages for caps that are gone (see delete_caps)
 } cap_table_t;
 
 // stuff used by syscalls.c
