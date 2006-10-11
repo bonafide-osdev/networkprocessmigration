@@ -85,6 +85,7 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	thread_t *t = p->thread[p->rtc] = virt_malloc(sizeof(thread_t));
 	p->rtc++;
 	t->empty = false;
+	t->paused = false;
 	t->process = p;
 	t->times_scheduled = 0; // not yet run
 	t->user_stack = stack;

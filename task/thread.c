@@ -20,35 +20,23 @@ bool process_thread_create( cap_id cap , pointer start , pointer stack ){
 	// }
 }
 
+// (syscalls.c checks the caps these get)
 bool thread_pause( cap_id cap ){
-	/* cap_t *c = &running_proc()->caps->table[cap.split.index];
-	if(c->kernel.type != thread_cap_t || c->id.split.version != cap.split.version){
-		debug_printf("CAP IS WRONG TYPE or VERSION\n");
-		release_lock(&system.p_lock);
-		release_lock(&running_proc()->lock);
-		return false; // bastard, this isnt a valid cap for this op
-	}*/
-	//running_proc()->caps->table[cap.split.index].info.thread->paused = true;
+	running_proc()->caps->table[cap.split.index].info.thread->paused = true;
 	// also need to unschedule it
 	debug_printf("thread_pause: NOT FINISHED, THREAD NOT ACTUALLY PAUSED (0x%x)\n", cap.id);
 	return true;
 }
 
 bool thread_resume( cap_id cap ){
-	//cap_t *c = &running_proc()->caps->table[cap.split.index];
-	/*if(c->kernel.type != thread_cap_t || c->id.split.version != cap.split.version){
-		debug_printf("CAP IS WRONG TYPE or VERSION\n");
-		release_lock(&system.p_lock);
-		release_lock(&running_proc()->lock);
-		return false; // bastard, this isnt a valid cap for this op
-	}*/
-	//running_proc()->caps->table[cap.split.index].info.thread->paused = false;
+	running_proc()->caps->table[cap.split.index].info.thread->paused = false;
 	// also need to re-schedule it
 	debug_printf("thread_resume: NOT FINISHED, THREAD NOT ACTUALLY RESUMED (0x%x)\n", cap.id);
 	return false;
 }
 
 bool thread_sleep( pointer msec ){
+	running_thread()->sleep_till = get_time() + msec / 10; // (it's in 1/100ths of a second)
 	debug_printf("thread_sleep: NOT IMPLEMENTED (%i)\n", msec);
 	return false;
 }
@@ -63,8 +51,15 @@ void thread_delete_self(void){
 }
 
 bool thread_delete( cap_id cap ){
-	debug_printf("thread_delete: NOT IMPLEMENTED (0x%x still exists)\n", cap.id);
-	return false;
+	thread_t *t = running_proc()->caps->table[cap.split.index].info.thread;
+	if(t == running_thread()){
+		thread_delete_self();
+		return true;
+	}
+	debug_printf("thread_delete: 0x%x\n", (pointer)t);
+	dequeue_thread(t);
+	arch_thread_delete(t);
+	return true;
 }
 
 bool yield(void){

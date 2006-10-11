@@ -46,6 +46,25 @@ thread_t *find_runnable(void){
 	return t;
 }
 
+void dequeue_thread(thread_t *t){
+	thread_t *q = thread_s;
+	while(q != NULL && q != t) q = q->next;
+	if(q == NULL){
+		return;
+	}
+	if(t->prev != NULL){
+		t->prev->next = t->next;
+	}else{
+		thread_s = t->next;
+	}
+	if(t->next != NULL){
+		t->next->prev = t->prev;
+	}else{
+		thread_e = t->prev;
+	}
+	t->next = t->prev = NULL;
+}
+
 void sched_tick(void){ // one tick goes by
 	// Wake up any sleeping threads which need waking up.
 	// We do this by picking threads off the sleep_q,
