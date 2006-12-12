@@ -103,9 +103,9 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 				return false;
 			}
 			break;
-		case 12: // ipmm_create ( cap , size );
-			if( check_cap(a , ipc_cap_t) ){
-				return ipmm_create( (cap_id){ a } , b ).id;
+		case 12: // ipmm_create ( cap , caps , size );
+			if( check_cap(a , ipc_cap_t) && check_addr(b , sizeof(cap_id[2])) ){
+				return ipmm_create( (cap_id){ a } , c ).id;
 			} else {
 				return false;
 			}
