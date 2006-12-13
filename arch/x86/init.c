@@ -38,19 +38,18 @@ bool __attribute__((section("init"))) init_time(void){
 
 	u32 temp;
 
-	system.time = 0;	
+	// How many days since the start of the year 0, which was a leap year
+	u32 year = date_read(9)+2000;
+	u32 before = year - 1;
+	u32 days = year * 365 + before / 4 - before / 100 + before / 400 + 1;
 	
-	temp = date_read(9)+2000;
-	system.time += (u64)temp*365*24*60*60*100;
+	u32 month = date_read(8);
+	bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+	days += days_to_date[(month - 1) % 12] + ((leap && month > 2) ? 1 : 0);
 	
-	// leap year fix
-	system.time += (u64)((temp/4) - (temp/4) + (temp/400)) * 24 * 60 * 100;
+	days += date_read(7) - 1;
 	
-	temp = (date_read(8)-1);
-	system.time += (u64)(days_to_date[temp])*24*60*60*100;
-	
-	temp = (date_read(7));
-	system.time += (u64)temp*24*60*60*100;
+	system.time = (u64)days*24*60*60*100;
 	
 	temp = (date_read(4));
 	system.time += (u64)temp*60*60*100;

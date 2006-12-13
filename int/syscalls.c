@@ -197,6 +197,14 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 28: // wait_irq( irq );
 			return wait_irq( a );
 			break;
+		case 29: // get_time( *time );
+			if( check_addr(a , sizeof(time_t)) ){
+				*(time_t *)a = get_time();
+				return true;
+			} else {
+				return false;
+			}
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;
