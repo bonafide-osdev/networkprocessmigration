@@ -205,6 +205,9 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 				return false;
 			}
 			break;
+		case 30: // set_description( 16 chars of it );
+			return true; // (it's for debugging, and nothing prints it here)
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;
