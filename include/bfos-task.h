@@ -17,6 +17,9 @@ typedef struct thread_s {
 	// The number of times this thread has run
 	int times_scheduled;
 
+	// Whatever the program wants to know about this thread
+	pointer data;
+
 	time_t sleep_till;
 
 	// The thread's place in whatever queue it's waiting on.

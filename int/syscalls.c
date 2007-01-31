@@ -208,6 +208,13 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 30: // set_description( 16 chars of it );
 			return true; // (it's for debugging, and nothing prints it here)
 			break;
+		case 31: // set_thread_data( data );
+			running_thread()->data = a;
+			return true;
+			break;
+		case 32: // get_thread_data( );
+			return running_thread()->data;
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;

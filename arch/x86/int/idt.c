@@ -21,11 +21,11 @@ bool __attribute__((section("init"))) idt_init(void){
 
 	// We leave the IRQs to irq.c
 	// Syscall handlers can be called from user mode
-	for (i = 0x40; i <= 0x5F; i++)
+	for (i = 0x40; i < 0x80; i++)
 		idt_enable_user_mode(i);
 
 	// IPI to re-schedule
-	idt_enable_kernel_mode(0x60); 
+	idt_enable_kernel_mode(0x80);
 	// Processor interrupts can only be called from kernel mode...
 	for (i = 0; i < 32; i++)
 		idt_enable_kernel_mode(i);
@@ -102,7 +102,7 @@ u32 interrupt_handler(u32 stack) {
 	if(current_int >= 0x20 && current_int < 0x30){
 		irq_handler(current_int - 0x20);
 		switch_threads = true;
-	} else if(current_int >= 0x40 && current_int < 0x60){
+	} else if(current_int >= 0x40 && current_int < 0x80){
 		pointer ret = syscall_do(current_int - 0x40, curr_stack->eax, curr_stack->esi, curr_stack->ecx, curr_stack->edx, curr_stack->edi);
 		curr_stack->eax = ret; // (after it, as the thread can end itself)
 	} else switch(current_int){

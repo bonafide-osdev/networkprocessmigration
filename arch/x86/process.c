@@ -88,6 +88,7 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	t->paused = false;
 	t->process = p;
 	t->times_scheduled = 0; // not yet run
+	t->data = 0;
 	t->user_stack = stack;
 	t->fpu_data = NULL; // hasn't used the fpu yet
 	t->lock = initial_lock;
