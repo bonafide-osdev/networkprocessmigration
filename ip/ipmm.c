@@ -25,8 +25,3 @@ bool ipmm_update( cap_id cap ){
 	debug_printf("ipmm_update: NOT IMPLEMENTED (0x%x)\n", cap.id);
 	return false;
 }
-
-bool ipmm_destroy( cap_id cap ){
-	debug_printf("ipmm_destroy: NOT IMPLEMENTED (0x%x)\n", cap.id);
-	return false;
-}

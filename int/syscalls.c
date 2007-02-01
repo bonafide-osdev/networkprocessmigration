@@ -124,12 +124,8 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 				return false;
 			}
 			break;
-		case 15: // ipmm_destroy ( cap );
-			if( check_cap(a , ipmm_cap_t) ){
-				return ipmm_destroy( (cap_id){ a } );
-			}else{
-				return false;
-			}
+		case 15: // thread_selfid (  );
+			return running_thread()->id.id;
 			break;
 		case 16: // thread_create ( start , stack );
 			if( ( check_addr(a , PAGE_SIZE) && check_addr(b , sizeof(pointer)) ) ){

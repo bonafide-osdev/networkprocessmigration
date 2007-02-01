@@ -44,7 +44,6 @@ size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer ,
 cap_id ipmm_create( cap_id cap , size_t size );
 bool ipmm_details( cap_id cap , pointer address , pointer size , pointer endian );
 bool ipmm_update( cap_id cap );
-bool ipmm_destroy( cap_id cap );
 
 
 bool ip_init(void);

@@ -123,6 +123,7 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	running_thread() = t;
 	cap_t *c = cap_create(thread_cap_t);
 	c->info.thread = t;
+	t->id = c->id;
 	atomic_inc(&c->k_ref_count);
 	running_thread() = (thread_t *)t_t;
 	release_lock(&p->lock);

@@ -20,6 +20,9 @@ typedef struct thread_s {
 	// Whatever the program wants to know about this thread
 	pointer data;
 
+	// Its process's cap for it
+	cap_id id;
+
 	time_t sleep_till;
 
 	// The thread's place in whatever queue it's waiting on.
