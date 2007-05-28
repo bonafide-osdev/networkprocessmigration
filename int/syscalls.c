@@ -211,6 +211,10 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 32: // get_thread_data( );
 			return running_thread()->data;
 			break;
+		case 33: // debug_char( c );
+			debug_char((char)a);
+			return true;
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;
