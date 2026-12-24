@@ -93,7 +93,8 @@ void program_fault(void){
 	if(!program){
 		fail();
 	}
-	thread_delete_self();
+	// (all of it ends, as its other threads could wait for this one for ever)
+	process_kill(running_proc());
 }
 
 void arch_syscall(void){
