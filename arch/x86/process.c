@@ -37,6 +37,7 @@ process_t *arch_process_create(bool kernel){
 	process_at(slot)->thread = NULL; // no threads
 	process_at(slot)->priority = finished_soon; // default
 	process_at(slot)->caps = cap_create_table(); // setup a cap_table (a page of them)
+	process_at(slot)->ports = NULL; // no ports
 	process_at(slot)->rtc = 0; // no threads yet
 	process_at(slot)->page_faults = 0; // no page faults yet
 	process_at(slot)->pages = 0; // no pages yet

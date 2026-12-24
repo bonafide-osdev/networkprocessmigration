@@ -57,6 +57,7 @@ typedef struct process_s {
 	bool kernel; // is it kernel-level(true) or user-level(false) 
 	lock lock; // lock to prevent conflicting changes
 	cap_table_t *caps;
+	struct io_range_s *ports; // which I/O ports it has
 	thread_queue_t ipc_queue; // my threads that are waiting for a message
 } process_t;
 
