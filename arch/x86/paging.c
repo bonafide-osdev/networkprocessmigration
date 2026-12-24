@@ -60,6 +60,19 @@ static inline u32 * page_table_address(u32 dir){
 	return (u32 *)(0xFFFFF000 + (4 * dir));
 }
 
+// Somewhere for the kernel to look at a page directory, and a page table, that aren't
+// the running process's
+static pointer *window[2];
+#define WINDOW_DIR 0
+#define WINDOW_TABLE 1
+
+static pointer *look_at(int n, pointer page){
+	pointer virt = (pointer)window[n];
+	*(page_address(virt / 0x400000, (virt % 0x400000) / PAGE_SIZE)) = page | WRITABLE | PRESENT;
+	resetpg(virt);
+	return window[n];
+}
+
 bool __attribute__((section("init"))) paging_init_mm(void){
 	int i;
 	for(i = 0; i < 32; i++){
@@ -69,6 +82,9 @@ bool __attribute__((section("init"))) paging_init_mm(void){
 		}
 	}
 	write_cr3((pointer)kernel_pd);
+	for(i = 0; i < 2; i++){
+		window[i] = virt_valloc(PAGE_SIZE);
+	}
 	return true;
 }
 
@@ -167,51 +183,75 @@ bool paging_clone(pointer dest, pointer src)
 	return paging_map(dest, phys, flags & (USER_MODE | WRITABLE | PRESENT));
 }
 
+pointer paging_create_table(void){
+	pointer table = phys_alloc();
+	if(table != 0){
+		__memset(look_at(WINDOW_TABLE, table), 0, PAGE_SIZE);
+	}
+	return table;
+}
+
+void paging_free_table(pointer table){
+	if(phys_refcount(table) == 1){ // (nothing else has it)
+		const pointer *entries = look_at(WINDOW_TABLE, table);
+		for(int i = 0; i < 1024; i++){
+			if(entries[i] & PRESENT){
+				phys_free(entries[i] & PAGE_MASK);
+			}
+		}
+	}
+	phys_free(table);
+}
+
+void paging_share_table(pointer page_directory, pointer virt, pointer table){
+	pointer *entry = &look_at(WINDOW_DIR, page_directory)[virt / 0x400000];
+	pointer old = *entry;
+	if(table != 0){
+		phys_reference(table);
+		*entry = table | USER_MODE | WRITABLE | PRESENT;
+	}else{
+		*entry = 0;
+	}
+	if(read_cr3() == page_directory){
+		write_cr3(page_directory); // (so that it forgets what was there)
+	}
+	if(old & PRESENT){
+		paging_free_table(old & PAGE_MASK);
+	}
+}
+
 pointer paging_create_dir(void){
 	pointer page_directory = phys_alloc();
 	if(page_directory == 0){
 		return 0;
 	}
-	pointer *page_directory_v = virt_valloc(PAGE_SIZE); // somewhere to write to it
+	pointer *entries = look_at(WINDOW_DIR, page_directory);
 	int i;
-	if(page_directory_v == NULL){
-		phys_free(page_directory);
-		return 0;
-	}
-	paging_map((pointer)page_directory_v, page_directory, WRITABLE | PRESENT);
 
 	// The kernel's part (the first 128 meg) is the same in all of them
 	for(i = 0; i < 32; i++){
-		page_directory_v[i] = *page_table_address(i);
+		entries[i] = *page_table_address(i);
 	}
 	// The rest is its own
 	for(; i < 1023; i++){
-		page_directory_v[i] = 0;
+		entries[i] = 0;
 	}
-	page_directory_v[1023] = page_directory | WRITABLE | PRESENT; // self-referenced (see paging_init)
-	virt_free((pointer)page_directory_v);
+	entries[1023] = page_directory | WRITABLE | PRESENT; // self-referenced (see paging_init)
 	return page_directory;
 }
 
 void paging_empty_dir(pointer page_directory){
-	pointer cr3 = read_cr3();
-	write_cr3(page_directory);
-	for(u32 i = system.u_virt_start / 0x400000; i < 1023; i++){
-		pointer table = *(page_table_address(i));
-		if(!(table & PRESENT)){
-			continue;
-		}
-		for(u32 j = 0; j < 1024; j++){
-			pointer page = *(page_address(i,j));
-			if(page & PRESENT){
-				phys_free(page & PAGE_MASK);
-			}
-		}
-		*(page_table_address(i)) = 0;
-		phys_free(table & PAGE_MASK);
+	pointer *entries = look_at(WINDOW_DIR, page_directory);
+	if(read_cr3() == page_directory){ // (it can be about to be freed)
+		write_cr3((pointer)kernel_pd);
 	}
-	// (this forgets what was mapped, and it can be about to be freed)
-	write_cr3((cr3 == page_directory) ? (pointer)kernel_pd : cr3);
+	for(u32 i = system.u_virt_start / 0x400000; i < 1023; i++){
+		pointer table = entries[i];
+		entries[i] = 0;
+		if(table & PRESENT){
+			paging_free_table(table & PAGE_MASK);
+		}
+	}
 }
 
 void paging_free_dir(pointer page_directory){

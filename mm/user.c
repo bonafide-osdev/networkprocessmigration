@@ -36,6 +36,10 @@ bool check_addr(pointer address, size_t size){
 	return address >= system.u_virt_start && address < system.u_virt_stop && size <= system.u_virt_stop - address;
 }
 
+static inline bool is_shared(process_t *p, size_t table){
+	return (p->shared[table / 32] >> (table % 32)) & 1;
+}
+
 // Which pages an address range covers. false if it isn't all user memory
 static bool find_pages(pointer address, size_t size, size_t *page, size_t *count){
 	if(size == 0 || !check_addr(address, size)){
@@ -106,6 +110,9 @@ bool vus_free(pointer address, size_t size){
 	for(size_t i = page; i < page + count && used; i++){
 		used = page_used(p, i);
 	}
+	for(size_t table = address / SHARE_SIZE; table <= (address + (size - 1)) / SHARE_SIZE && used; table++){
+		used = !is_shared(p, table); // (the other process still has these pages)
+	}
 	if(used){
 		for(size_t i = page; i < page + count; i++){
 			// (or whoever allocates it next finds this in it, still shared
@@ -116,4 +123,37 @@ bool vus_free(pointer address, size_t size){
 	}
 	release_lock(&p->vmc_lock);
 	return used;
+}
+
+#define SHARE_PAGES (SHARE_SIZE / PAGE_SIZE)
+
+static bool all_unused(process_t *p, size_t page, size_t count){
+	for(size_t i = page; i < page + count; i++){
+		if(page_used(p, i)){
+			return false;
+		}
+	}
+	return true;
+}
+
+pointer vus_alloc_shared(process_t *a, process_t *b){
+	pointer address = (system.u_virt_start + SHARE_SIZE - 1) & ~(pointer)(SHARE_SIZE - 1);
+	for(; address < system.u_virt_stop; address += SHARE_SIZE){
+		size_t page = (address - system.u_virt_start) / PAGE_SIZE;
+		size_t table = address / SHARE_SIZE;
+		if(all_unused(a, page, SHARE_PAGES) && all_unused(b, page, SHARE_PAGES)){
+			set_pages(a, page, SHARE_PAGES, true);
+			set_pages(b, page, SHARE_PAGES, true);
+			a->shared[table / 32] |= 1u << (table % 32);
+			b->shared[table / 32] |= 1u << (table % 32);
+			return address;
+		}
+	}
+	return 0;
+}
+
+void vus_free_shared(process_t *p, pointer address){
+	size_t table = address / SHARE_SIZE;
+	p->shared[table / 32] &= ~(1u << (table % 32));
+	set_pages(p, (address - system.u_virt_start) / PAGE_SIZE, SHARE_PAGES, false);
 }

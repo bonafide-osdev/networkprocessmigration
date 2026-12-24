@@ -27,10 +27,11 @@ typedef struct ipc_cap_object_s {
 	lock lock; // (grab system.p_lock first, so that it isn't freed meanwhile)
 } ipc_cap_object_t;
 
-// What the caps at both ends of some shared memory share
+// What the caps at both ends of some shared memory share. End i is gone when proc[i] is NULL
 typedef struct ipmm_cap_object_s {
-	pointer block[2]; // which addresses is this ipmm talking about
-	size_t block_size[2]; // size of each block
+	pointer block; // where it is (in both processes)
+	size_t block_size;
+	pointer table; // the page table that they share (its physical address)
 	struct process_s *proc[2]; // which 2 processes use this object
 	cap_id cap[2]; // what the capid's are in each process
 } ipmm_cap_object_t;
@@ -45,7 +46,8 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 size_t ipc_recv( cap_id *cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool block );
 size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool sent );
 
-cap_id ipmm_create( cap_id cap , size_t size );
+// (cap_create_us makes one. The addresses are of where to put each detail: endian is a bool, for
+// if the other end's a machine that stores numbers the other way around)
 bool ipmm_details( cap_id cap , pointer address , pointer size , pointer endian );
 bool ipmm_update( cap_id cap );
 
@@ -53,7 +55,10 @@ bool ipmm_update( cap_id cap );
 bool ip_init(void);
 // (these are NULL if there's no memory for one)
 ipc_cap_object_t *ipc_object_create( cap_id caps[2] , struct process_s *proc[2] );
-ipmm_cap_object_t *ipmm_object_create( cap_id caps[2] , struct process_s *proc[2] );
+ipmm_cap_object_t *ipmm_object_create( cap_id caps[2] , struct process_s *proc[2] , size_t size );
+// An end's cap is gone, so that process can't use the memory now. It's freed when
+// they both are
+void ipmm_object_close( ipmm_cap_object_t *imo , struct process_s *p , cap_id cap );
 // There's something new for this process's threads that are waiting in ipc_recv
 // (a message, or that an end is gone): they look again
 void ipc_wake( struct process_s *p );

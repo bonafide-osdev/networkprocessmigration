@@ -56,6 +56,7 @@ typedef struct process_s {
 	size_t ptab; // The number of page tables used
 	u32 *vmc_map; // which pages of my virtual memory are in use (see mm/user.c)
 	lock vmc_lock;
+	u32 shared[32]; // which blocks of SHARE_SIZE are shared with ipmm (a bit for each)
 	int page_faults;
 	bool kernel; // is it kernel-level(true) or user-level(false) 
 	lock lock; // lock to prevent conflicting changes

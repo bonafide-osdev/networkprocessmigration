@@ -68,7 +68,7 @@ typedef struct cap_table_s {
 #define any_cap_t 0xFF
 #define check_cap(C , T) cap_check((cap_id){ C }, T)
 bool cap_check(cap_id cap, int type); // is there one with this id, of this type?
-bool cap_create_us( cap_id cap , pointer caps , enum cap_type type );
+bool cap_create_us( cap_id cap , pointer caps , enum cap_type type , size_t size ); // (size: for ipmm)
 cap_id cap_move( cap_id cap_donate , cap_id cap_to );
 bool cap_destroy( cap_id cap );
 

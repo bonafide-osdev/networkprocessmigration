@@ -109,6 +109,7 @@ void idt_set_permissions(int i, int perm);
 
 #define PAGE_SIZE 4096
 #define PAGE_MASK 0xFFFFF000
+#define SHARE_SIZE 0x400000 // what one page table maps, which is what processes can share
 
 #define KERNEL_END (0x8000000-1)
 #define KERNEL_START 0x100000

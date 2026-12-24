@@ -148,6 +148,9 @@ static void cap_delete(process_t *p, cap_id cap){
 			t->dropped = im;
 		}
 	}
+	if(c->kernel.type == ipmm_cap_t && c->info.imo != NULL){
+		ipmm_object_close(c->info.imo, p, c->id);
+	}
 	if(c->kernel.type == process_cap_t && c->info.process != NULL){
 		process_unuse(c->info.process);
 	}
@@ -200,7 +203,7 @@ static process_t *cap_target(cap_id cap){
 
 // Make an IPC or IPMM cap for us, and its other end for them. caps is a
 // cap_id[2]: ours, then theirs. (If cap is 0, both ends are for us)
-bool cap_create_us( cap_id cap , pointer caps , enum cap_type type ){
+bool cap_create_us( cap_id cap , pointer caps , enum cap_type type , size_t size ){
 	if(type != ipc_cap_t && type != ipmm_cap_t){
 		debug_printf("Cannot create cap of this type\n");
 		return false;
@@ -221,7 +224,7 @@ bool cap_create_us( cap_id cap , pointer caps , enum cap_type type ){
 	if(made == 2 && type == ipc_cap_t){
 		ico = ipc_object_create(ids, proc);
 	}else if(made == 2){
-		imo = ipmm_object_create(ids, proc);
+		imo = ipmm_object_create(ids, proc, size);
 	}
 	bool passed = (ico != NULL || imo != NULL);
 	// (not until now, as making a cap can move the table)

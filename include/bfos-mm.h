@@ -39,6 +39,10 @@ struct process_s;
 bool vus_create_map(struct process_s *p); // for a new process
 // Say that a process is using this memory. false: some of it was in use already
 bool vus_falloc(struct process_s *p, pointer start, size_t size);
+// SHARE_SIZE bytes that two processes (or one, twice) will share, at the same address
+// in both. (vus_free can't free it)
+pointer vus_alloc_shared(struct process_s *a, struct process_s *b);
+void vus_free_shared(struct process_s *p, pointer address);
 
 // Set up paging (before there's any memory to allocate, then once there is)
 bool paging_init(void);
@@ -55,7 +59,13 @@ void paging_change_flags(pointer virt, u16 mode);
 bool paging_clone(pointer dest, pointer src);
 // Make a new page directory, and return its physical address (0: there's no memory)
 pointer paging_create_dir(void);
-// Free everything in one that's a program's, and then the page directory itself
+// The same for a page table, with nothing in it. free: once nothing else has it, nor
+// what's in it
+pointer paging_create_table(void);
+void paging_free_table(pointer table);
+// Have a page table for the SHARE_SIZE bytes at virt, in place of what's there (0: nothing)
+void paging_share_table(pointer page_directory, pointer virt, pointer table);
+// Free everything in a page directory that's a program's, and then the page directory itself
 void paging_empty_dir(pointer page_directory);
 void paging_free_dir(pointer page_directory);
 

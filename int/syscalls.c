@@ -58,7 +58,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			break;
 		case 6: // create_cap ( cap , caps , type );
 			if( check_addr(b , sizeof(cap_id[2])) && c == ipc_cap_t && (a == 0 || check_cap(a , any_cap_t)) ){
-				return cap_create_us( (cap_id) { a } , b , c );
+				return cap_create_us( (cap_id) { a } , b , c , 0 );
 			} else {
 				return false;
 			}
@@ -99,14 +99,14 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			}
 			break;
 		case 12: // ipmm_create ( cap , caps , size );
-			if( check_cap(a , ipc_cap_t) && check_addr(b , sizeof(cap_id[2])) ){
-				return ipmm_create( (cap_id){ a } , c ).id;
+			if( check_addr(b , sizeof(cap_id[2])) && (a == 0 || check_cap(a , any_cap_t)) ){
+				return cap_create_us( (cap_id){ a } , b , ipmm_cap_t , c );
 			} else {
 				return false;
 			}
 			break;
 		case 13: // ipmm_details( cap , addr , size , endian );
-			if( check_cap(a , ipc_cap_t) && check_addr(b , sizeof(pointer)) && check_addr(c , sizeof(size_t)) && check_addr(d, sizeof(bool)) ){
+			if( check_cap(a , ipmm_cap_t) && check_addr(b , sizeof(pointer)) && check_addr(c , sizeof(size_t)) && check_addr(d , sizeof(u8)) ){
 				return ipmm_details( (cap_id){ a } , b , c , d );
 			} else {
 				return false;
