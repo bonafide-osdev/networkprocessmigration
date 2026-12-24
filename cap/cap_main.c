@@ -63,12 +63,8 @@ static bool expand_table(cap_table_t *t){
 	return true;
 }
 
-// Take a cap from a process's table, making the table bigger if it's full
-static cap_t *take_cap(process_t *p, enum cap_type type){
-	cap_table_t *t = p->caps;
-	if(p->dead){ // (its caps have been deleted, or are about to be)
-		return NULL;
-	}
+// Take a cap from a table, making the table bigger if it's full
+static cap_t *take_table_cap(cap_table_t *t, enum cap_type type){
 	if(t->first_free_cap.split.version == 0xFFF){
 		// need to allocate some more caps, a page outta do
 		if(!expand_table(t)){
@@ -81,6 +77,13 @@ static cap_t *take_cap(process_t *p, enum cap_type type){
 	c->kernel.type = type;
 	c->id.split.version++;
 	return c;
+}
+
+static cap_t *take_cap(process_t *p, enum cap_type type){
+	if(p->dead){ // (its caps have been deleted, or are about to be)
+		return NULL;
+	}
+	return take_table_cap(p->caps, type);
 }
 
 cap_t *cap_create(enum cap_type type){
@@ -134,6 +137,19 @@ bool cap_check(cap_id cap, int type){
 }
 
 // Put a cap back in its table's free list
+static void free_cap(cap_table_t *t, cap_id cap){
+	cap_t *c = &t->table[cap.split.index];
+	if(c->id.split.version >= 0xFFE){
+		// its versions are used up: someone could still have an old id
+		c->kernel.type = dead_cap_t;
+		return;
+	}
+	c->kernel.type = free_cap_t;
+	c->info.free.next = t->first_free_cap;
+	t->first_free_cap.id = 0;
+	t->first_free_cap.split.index = cap.split.index;
+}
+
 static void cap_delete(process_t *p, cap_id cap){
 	cap_table_t *t = p->caps;
 	cap_t *c = &t->table[cap.split.index];
@@ -154,15 +170,7 @@ static void cap_delete(process_t *p, cap_id cap){
 	if(c->kernel.type == process_cap_t && c->info.process != NULL){
 		process_unuse(c->info.process);
 	}
-	if(c->id.split.version >= 0xFFE){
-		// its versions are used up: someone could still have an old id
-		c->kernel.type = dead_cap_t;
-		return;
-	}
-	c->kernel.type = free_cap_t;
-	c->info.free.next = t->first_free_cap;
-	t->first_free_cap.id = 0;
-	t->first_free_cap.split.index = cap.split.index;
+	free_cap(t, cap);
 }
 
 // Delete a cap, and the caps in the messages that were waiting for it: nobody

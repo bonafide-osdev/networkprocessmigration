@@ -62,6 +62,14 @@ void ipmm_object_close( ipmm_cap_object_t *imo , struct process_s *p , cap_id ca
 // There's something new for this process's threads that are waiting in ipc_recv
 // (a message, or that an end is gone): they look again
 void ipc_wake( struct process_s *p );
+// Put a message at the end of this end's queue. (With system.p_lock)
+void ipc_object_add( ipc_cap_object_t *ico , int side , ipc_mesg_t *im );
+// A new message, with room for this. (NULL if there's no memory)
+ipc_mesg_t *ipc_mesg_create( size_t size , size_t caps );
+// Take the first message off this end's queue
+ipc_mesg_t *ipc_object_take( ipc_cap_object_t *ico , int side );
+// Free some messages (the caps that are in them aren't)
+void ipc_mesgs_free( ipc_mesg_t *im );
 // Which end of it a process's cap is, or -1
 int ipc_object_end( ipc_cap_object_t *ico , struct process_s *p , cap_id cap );
 // Are there caps in the messages waiting for this end ?

@@ -47,6 +47,46 @@ static size_t mesg_size(size_t size, size_t caps){
 	return sizeof(ipc_mesg_t) + ((size + 3) & ~3) + caps * sizeof(cap_id);
 }
 
+ipc_mesg_t *ipc_mesg_create( size_t size , size_t caps ){
+	ipc_mesg_t *im = virt_malloc(mesg_size(size, caps));
+	if(im != NULL){
+		im->len = size;
+		im->clen = caps;
+		im->done = im->cdone = 0;
+		im->next = NULL;
+		im->caps = (cap_id *)&im->data[(size + 3) & ~3];
+	}
+	return im;
+}
+
+void ipc_mesgs_free( ipc_mesg_t *im ){
+	while(im != NULL){
+		ipc_mesg_t *next = im->next;
+		virt_free((pointer)im);
+		im = next;
+	}
+}
+
+void ipc_object_add( ipc_cap_object_t *ico , int side , ipc_mesg_t *im ){
+	ipc_mesg_t **last = &ico->mesgs[side];
+	while(*last != NULL){
+		last = &(*last)->next;
+	}
+	im->order = next_order();
+	*last = im;
+	ico->waiting[side] += mesg_size(im->len, im->clen);
+	ipc_wake(ico->proc[side]);
+}
+
+ipc_mesg_t *ipc_object_take( ipc_cap_object_t *ico , int side ){
+	ipc_mesg_t *im = ico->mesgs[side];
+	if(im != NULL){
+		ico->mesgs[side] = im->next;
+		ico->waiting[side] -= mesg_size(im->len, im->clen);
+	}
+	return im;
+}
+
 bool ipc_object_has_caps( ipc_cap_object_t *ico , int side ){
 	bool has = false;
 	while(grab_lock(&ico->lock)) ;
@@ -121,15 +161,10 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 			return false;
 		}
 	}
-	ipc_mesg_t *im = virt_malloc(mesg_size(size, transfer_max));
+	ipc_mesg_t *im = ipc_mesg_create(size, transfer_max);
 	if(im == NULL){
 		return false;
 	}
-	im->len = size;
-	im->clen = transfer_max;
-	im->done = im->cdone = 0;
-	im->next = NULL;
-	im->caps = (cap_id *)&im->data[(size + 3) & ~3];
 	memcpy(im->data, (void *)message, size);
 	
 	ipc_cap_object_t *ico = ipc_grab_object(cap, &me);
@@ -152,14 +187,7 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 		ret = can_send(ico, !me, mesg_size(size, transfer_max));
 	}
 	if(ret){
-		ipc_mesg_t **last = &ico->mesgs[!me];
-		while(*last != NULL){
-			last = &(*last)->next;
-		}
-		im->order = next_order();
-		*last = im;
-		ico->waiting[!me] += mesg_size(size, transfer_max);
-		ipc_wake(ico->proc[!me]);
+		ipc_object_add(ico, !me, im);
 	}else{
 		virt_free((pointer)im);
 	}
@@ -230,9 +258,7 @@ size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , 
 			memcpy(transfer, &im->caps[im->cdone], clen * sizeof(cap_id));
 			im->cdone += clen;
 			if(im->done == im->len){
-				ico->mesgs[me] = im->next;
-				ico->waiting[me] -= mesg_size(im->len, im->clen);
-				finished = im;
+				finished = ipc_object_take(ico, me);
 			}
 		}else if(c->id == 0){ // it's from this cap, but there's no message: the other end's gone
 			ico->told[me] = true;
