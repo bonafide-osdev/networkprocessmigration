@@ -199,14 +199,14 @@ static process_t *cap_target(cap_id cap){
 }
 
 // Make an IPC or IPMM cap for us, and its other end for them. caps is a
-// cap_id[2]: ours, then theirs
+// cap_id[2]: ours, then theirs. (If cap is 0, both ends are for us)
 bool cap_create_us( cap_id cap , pointer caps , enum cap_type type ){
 	if(type != ipc_cap_t && type != ipmm_cap_t){
 		debug_printf("Cannot create cap of this type\n");
 		return false;
 	}
 	while(grab_lock(&system.p_lock)) ;
-	process_t *proc[2] = { running_proc(), cap_target(cap) };
+	process_t *proc[2] = { running_proc(), (cap.id == 0) ? running_proc() : cap_target(cap) };
 	cap_id ids[2];
 	ipc_cap_object_t *ico = NULL;
 	ipmm_cap_object_t *imo = NULL;
