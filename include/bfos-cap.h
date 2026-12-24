@@ -20,6 +20,7 @@ enum cap_type {
 	// like everything apart from IPC)
 	clone_cap_t,
 	// The remote cap, a special cap, that actualy connects to a cap in the other system's system.rcaps table
+	// (these are only in our own rcaps: programs just have an ipc_cap_t. See ipc_cap_object_t's link)
 	remote_cap_t,
 	// The null cap, might not need this
 	null_cap_t,
@@ -45,10 +46,6 @@ typedef struct cap_s {
 		// The process itself, or thread itself.
 		struct process_s * process;
 		struct thread_s * thread;
-		struct {
-			u32 netid; // the remotes machine id
-			cap_id cid; // the cap_id that the remote kernel has in its rcaps table
-		} remote;
 	} info;
 	struct {
 		enum cap_type type; // What type of cap is this?
@@ -82,3 +79,13 @@ void cap_free_table(cap_table_t *t); // (once those have been deleted)
 cap_t *cap_create(enum cap_type type);
 // create a cap in a non-running process
 cap_t *cap_create_p(struct process_s *p, enum cap_type type);
+// create a cap in the remote caps, for the end of a connection that's on another machine
+cap_t *cap_create_r(ipc_cap_object_t *ico);
+void cap_delete_r(cap_id cap);
+// Find one of those (NULL: there isn't one)
+ipc_cap_object_t *cap_find_r(cap_id cap);
+// Give an end of a connection that nobody has to a process. Returns the id it has there. (0: it
+// can't have it, so that end's closed. This is with system.p_lock)
+cap_id cap_give_end(ipc_cap_object_t *ico, int side, struct process_s *p);
+// One of our caps is going in a message to another machine. false: it can't
+bool cap_send_end(cap_id cap, net_id machine, net_end_t *moved);

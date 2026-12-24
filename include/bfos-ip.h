@@ -15,13 +15,14 @@ typedef struct ipc_mesg_s {
 } ipc_mesg_t;
 
 // What the caps at both ends of an IPC connection share. End i is gone (its
-// cap was destroyed) when proc[i] is NULL
+// cap was destroyed) when proc[i] is NULL, unless it's on another machine.
+// (Then its messages have been sent there, and are kept until they've been received)
 typedef struct ipc_cap_object_s {
-	bool dual_object; // are we mirrored somewhere else (remote host is other end)
 	ipc_mesg_t *mesgs[2]; // one message queue for each end
 	size_t waiting[2]; // how much memory each queue uses
 	struct process_s *proc[2]; // which 2 processes use this object
-	cap_id cap[2]; // what the capid's are in each process
+	cap_id cap[2]; // what the capid's are in each process (or in system.rcaps, for another machine)
+	net_link_t link[2]; // where each end is, if it's on another machine
 	bool told[2]; // has it been told that the other end's gone ?
 	u32 gone_order; // when an end went
 	lock lock; // (grab system.p_lock first, so that it isn't freed meanwhile)
@@ -62,6 +63,8 @@ void ipmm_object_close( ipmm_cap_object_t *imo , struct process_s *p , cap_id ca
 // There's something new for this process's threads that are waiting in ipc_recv
 // (a message, or that an end is gone): they look again
 void ipc_wake( struct process_s *p );
+// Is this end gone ? (or is there someone there, on this machine or another)
+bool ipc_object_gone( const ipc_cap_object_t *ico , int side );
 // Put a message at the end of this end's queue. (With system.p_lock)
 void ipc_object_add( ipc_cap_object_t *ico , int side , ipc_mesg_t *im );
 // A new message, with room for this. (NULL if there's no memory)

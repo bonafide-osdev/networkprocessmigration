@@ -217,6 +217,18 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			debug_char((char)a);
 			return true;
 			break;
+		case 34: // net_connect( );
+			return net_connect().id;
+			break;
+		case 35: // net_machine_up( machine );
+			return net_machine_up( a ).id;
+			break;
+		case 36: // net_machine_gone( machine );
+			return net_machine_gone( a );
+			break;
+		case 37: // net_recv( machine , data , size );
+			return check_addr(b , c) && net_recv( a , b , c );
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;

@@ -11,13 +11,13 @@
 #include "bfos-locks.h"
 #include "bfos-time.h"
 
+#include "bfos-net.h"
 #include "bfos-ip.h"
 #include "bfos-cap.h"
 #include "bfos-int.h"
 #include "bfos-io.h"
 #include "bfos-mm.h"
 #include "bfos-task.h"
-#include "bfos-net.h"
 
 #include "bfos-system.h"
 

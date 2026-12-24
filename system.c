@@ -16,6 +16,7 @@ bool __attribute__((section("init"))) system_init(void){
 	system.finished = NULL;
 	system.ipc_order = 0; // no messages
 	system.rcaps = NULL; // no captable
+	system.net = NULL; // no network
 	system.cpu_count = 0x1; // just the BP
 	system.cpu = &default_cpu; // install a temp cpu
 	system.cpu[0].current_t = NULL; // no thread is running

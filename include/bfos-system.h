@@ -16,6 +16,7 @@ typedef struct {
 	process_t *finished; // those that have something for process_collect to free
 	u32 ipc_order; // the last message's (see next_order)
 	cap_table_t *rcaps; // all the remote caps
+	ipc_cap_object_t *net; // the program that connects us to the network (NULL: there isn't one)
 	u16 cpu_count; // how many cpus this system has
 	arch_cpu_t *cpu; // array of cpu structs
 	arch_sys_t arch; // stuff that is arch-specific

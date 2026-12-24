@@ -17,7 +17,6 @@ ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
 	if(ico == NULL){
 		return NULL;
 	}
-	ico->dual_object = false; // (there's no network yet)
 	ico->lock = initial_lock;
 	for(int i = 0; i < 2; i++){
 		ico->mesgs[i] = NULL; // nothing yet
@@ -25,6 +24,7 @@ ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
 		ico->proc[i] = proc[i];
 		ico->cap[i] = caps[i];
 		ico->told[i] = false;
+		ico->link[i] = (net_link_t){ .machine = BADHOST }; // (see net/link.c)
 	}
 	return ico;
 }
@@ -67,6 +67,10 @@ void ipc_mesgs_free( ipc_mesg_t *im ){
 	}
 }
 
+bool ipc_object_gone( const ipc_cap_object_t *ico , int side ){
+	return ico->proc[side] == NULL && ico->link[side].machine == BADHOST;
+}
+
 void ipc_object_add( ipc_cap_object_t *ico , int side , ipc_mesg_t *im ){
 	ipc_mesg_t **last = &ico->mesgs[side];
 	while(*last != NULL){
@@ -75,7 +79,9 @@ void ipc_object_add( ipc_cap_object_t *ico , int side , ipc_mesg_t *im ){
 	im->order = next_order();
 	*last = im;
 	ico->waiting[side] += mesg_size(im->len, im->clen);
-	ipc_wake(ico->proc[side]);
+	if(ico->proc[side] != NULL){
+		ipc_wake(ico->proc[side]);
+	}
 }
 
 ipc_mesg_t *ipc_object_take( ipc_cap_object_t *ico , int side ){
@@ -106,13 +112,24 @@ ipc_mesg_t *ipc_object_close( ipc_cap_object_t *ico , int side ){
 	ico->mesgs[side] = NULL;
 	ico->waiting[side] = 0;
 	ico->proc[side] = NULL;
+	if(ico->link[side].machine != BADHOST && ico->link[side].machine != NET_KERNEL){
+		cap_delete_r(ico->cap[side]);
+	}
+	ico->link[side].machine = BADHOST;
 	ico->gone_order = next_order();
-	process_t *other = ico->proc[!side]; // (if it's gone, nothing is waiting for that end either)
 	release_lock(&ico->lock);
-	if(other == NULL){
+	if(ico == system.net){
+		net_lost();
+	}else if(ico->link[!side].machine != BADHOST){
+		net_send_close(ico, !side);
+		cap_delete_r(ico->cap[!side]);
+	}
+	if(ico->proc[!side] == NULL){
+		// (what's waiting for that end is only there if it's on another machine, which has it)
+		ipc_mesgs_free(ico->mesgs[!side]);
 		virt_free((pointer)ico);
 	}else{
-		ipc_wake(other);
+		ipc_wake(ico->proc[!side]);
 	}
 	return waiting;
 }
@@ -137,7 +154,7 @@ static ipc_cap_object_t *ipc_grab_object(cap_id cap, int *me){
 
 // Can this message be sent ? (with the object locked)
 static bool can_send(ipc_cap_object_t *ico, int other, size_t needed){
-	if(ico->proc[other] == NULL){
+	if(ipc_object_gone(ico, other) || ico->link[other].machine == NET_KERNEL){
 		debug_printf("OTHER END IS GONE\n");
 		return false;
 	}
@@ -174,31 +191,44 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 		return false; // this isnt a valid cap for this op
 	}
 	bool ret = can_send(ico, !me, mesg_size(size, transfer_max));
+	const net_id machine = ico->link[!me].machine;
+	net_end_t *ends = NULL; // (what the caps are, if they're going to another machine)
+	if(ret && transfer_max > 0 && machine != BADHOST){
+		ends = virt_malloc(transfer_max * sizeof(net_end_t));
+		ret = (ends != NULL);
+	}
 	if(ret && transfer_max > 0){
 		release_lock(&ico->lock); // (cap_move needs it)
 		for(size_t i = 0; i < transfer_max; i++){
-			im->caps[i] = cap_move(transfer[i], cap);
+			if(ends != NULL){
+				im->caps[i].id = cap_send_end(transfer[i], machine, &ends[i]) ? ends[i].from.id : 0;
+			}else{
+				im->caps[i] = cap_move(transfer[i], cap);
+			}
 		}
+		// (nothing else can have run meanwhile, so it's still there)
 		ico = ipc_grab_object(cap, &me);
-		if(ico == NULL){ // (another thread destroyed it meanwhile)
-			virt_free((pointer)im);
-			return false;
-		}
-		ret = can_send(ico, !me, mesg_size(size, transfer_max));
 	}
 	if(ret){
 		ipc_object_add(ico, !me, im);
+		if(machine != BADHOST){
+			net_send_mesg(ico, !me, im, ends);
+		}
 	}else{
 		virt_free((pointer)im);
 	}
 	release_lock(&ico->lock);
+	if(ends != NULL){
+		net_send_waiting(ends, transfer_max);
+		virt_free((pointer)ends);
+	}
 	return ret;
 }
 
 // Is there something to receive at this end ? The last thing is that the other's gone,
 // which whoever waits for any message is told once
 static bool has_news(const ipc_cap_object_t *ico, int me){
-	return ico->mesgs[me] != NULL || (ico->proc[!me] == NULL && !ico->told[me]);
+	return ico->mesgs[me] != NULL || (ipc_object_gone(ico, !me) && !ico->told[me]);
 }
 
 // The one of our caps that has the oldest thing to receive, or 0
@@ -245,7 +275,7 @@ size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , 
 	bool can_wait = (c->id == 0); // (another end could still appear)
 	ipc_cap_object_t *ico = ipc_grab_object(cap, &me);
 	if(ico != NULL){
-		if(ico->proc[!me] != NULL){
+		if(!ipc_object_gone(ico, !me)){
 			can_wait = true;
 		}
 		ipc_mesg_t *im = ico->mesgs[me];
@@ -259,6 +289,9 @@ size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , 
 			im->cdone += clen;
 			if(im->done == im->len){
 				finished = ipc_object_take(ico, me);
+				if(ico->link[!me].machine != BADHOST){
+					net_send_received(ico, !me); // (there's room for more)
+				}
 			}
 		}else if(c->id == 0){ // it's from this cap, but there's no message: the other end's gone
 			ico->told[me] = true;

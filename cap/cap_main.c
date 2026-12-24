@@ -6,13 +6,8 @@
 #include "bfos-all.h"
 #include "local.h"
 
-static cap_t *net __attribute__((unused));
-
 bool __attribute__((section("init"))) cap_init(void){
-	// i cant think of anything we really need to do here
-	// yeah we really need an ipc_cap to our network (direct to the driver)
-	// but since we have started any processes yet
-	net = NULL;
+	// (the cap that connects to the network is system.net, once a program asks for it)
 	// this is where the other ends remote_cap_t's connect to
 	system.rcaps = cap_create_table();
 	return true;
@@ -100,6 +95,14 @@ cap_t *cap_create_p(process_t *p, enum cap_type type){
 	return take_cap(p, type);
 }
 
+cap_t *cap_create_r(ipc_cap_object_t *ico){
+	cap_t *c = take_table_cap(system.rcaps, remote_cap_t);
+	if(c != NULL){
+		c->info.ico = ico;
+	}
+	return c;
+}
+
 cap_table_t *cap_create_table(void){
 	cap_table_t *t = virt_malloc(sizeof(cap_table_t));
 	if(t == NULL){
@@ -136,6 +139,10 @@ bool cap_check(cap_id cap, int type){
 	return type == any_cap_t || (int)t->table[cap.split.index].kernel.type == type;
 }
 
+ipc_cap_object_t *cap_find_r(cap_id cap){
+	return cap_in_table(system.rcaps, cap) ? system.rcaps->table[cap.split.index].info.ico : NULL;
+}
+
 // Put a cap back in its table's free list
 static void free_cap(cap_table_t *t, cap_id cap){
 	cap_t *c = &t->table[cap.split.index];
@@ -148,6 +155,10 @@ static void free_cap(cap_table_t *t, cap_id cap){
 	c->info.free.next = t->first_free_cap;
 	t->first_free_cap.id = 0;
 	t->first_free_cap.split.index = cap.split.index;
+}
+
+void cap_delete_r(cap_id cap){
+	free_cap(system.rcaps, cap);
 }
 
 static void cap_delete(process_t *p, cap_id cap){
@@ -198,7 +209,7 @@ static process_t *cap_target(cap_id cap){
 		return c->info.process;
 	}
 	if(c->kernel.type == ipc_cap_t){
-		// (NULL if it's gone)
+		// (NULL if it's gone, or on another machine)
 		return c->info.ico->proc[!ipc_object_end(c->info.ico, running_proc(), c->id)];
 	}
 	if(c->kernel.type == ipmm_cap_t){
@@ -296,6 +307,47 @@ cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 	cap_delete(running_proc(), cap_donate);
 	release_lock(&system.p_lock);
 	return new_id;
+}
+
+// (nobody has this end now, so it can't have been told that the other one's gone)
+cap_id cap_give_end(ipc_cap_object_t *ico, int side, process_t *p){
+	cap_t *c = cap_create_p(p, ipc_cap_t);
+	if(c == NULL){
+		ipc_mesgs_free(ipc_object_close(ico, side));
+		return (cap_id){ 0 };
+	}
+	c->info.ico = ico;
+	ico->proc[side] = p;
+	ico->cap[side] = c->id;
+	ico->told[side] = false;
+	if(ico->mesgs[side] != NULL){
+		ipc_wake(p);
+	}
+	return c->id;
+}
+
+bool cap_send_end(cap_id cap, net_id machine, net_end_t *moved){
+	process_t *p = running_proc();
+	bool sent = false;
+	while(grab_lock(&system.p_lock)) ;
+	*moved = (net_end_t){ .from = { 0 } };
+	if(!cap_check(cap, ipc_cap_t)){
+		debug_printf("CAP: can't send cap 0x%x to another machine\n", cap.id); // TODO: processes
+	}else{
+		cap_t *c = &p->caps->table[cap.split.index];
+		ipc_cap_object_t *ico = c->info.ico;
+		const int side = ipc_object_end(ico, p, cap);
+		if(ico == system.net || ipc_object_has_caps(ico, side)){ // (see cap_move)
+			debug_printf("CAP: can't send cap 0x%x yet\n", cap.id);
+		}else if(net_send_end(ico, side, machine, moved)){
+			c->info.ico = NULL; // (it's theirs now)
+			cap_delete(p, cap);
+			ipc_wake(p); // (whoever's waiting for it can't get anything now)
+			sent = true;
+		}
+	}
+	release_lock(&system.p_lock);
+	return sent;
 }
 
 // (an IPC cap's other end is told, once it's received what we sent: see ipc_recv)
