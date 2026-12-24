@@ -6,96 +6,118 @@
 #include "bfos-all.h"
 #include "local.h"
 
-// The threads that can run
-static thread_t *thread_s; // start (next to run)
-static thread_t *thread_e; // end (add onto here)
-static thread_t *sleep_q;
-static thread_t *wait_ipc;
+static thread_queue_t runnable; // the threads that can run
+static thread_queue_t sleeping; // the first is the next to wake up
 
 bool __attribute__((section("init"))) queues_init(void){
-	thread_s = thread_e = NULL;
+	runnable.first = runnable.last = NULL;
+	sleeping.first = sleeping.last = NULL;
 	debug_printf("thread_q: is ready!\n");
-	sleep_q = NULL;
-	wait_ipc = NULL;
 	return true;
 }
 
-bool enqueue_thread(thread_t *t){
-	t->next = NULL;
-	t->prev = thread_e;
-	if(thread_e != NULL){
-		thread_e->next = t;
+// Put a thread in a queue, before another one that's there (NULL: at the end)
+static void queue_insert(thread_queue_t *q, thread_t *t, thread_t *before){
+	assert(t->queue == NULL, "thread 0x%p is on another queue", (void *)t);
+	t->queue = q;
+	t->next = before;
+	t->prev = (before != NULL) ? before->prev : q->last;
+	if(t->prev != NULL){
+		t->prev->next = t;
 	}else{
-		thread_s = t;
+		q->first = t;
 	}
-	thread_e = t;
-	return true;
-}
-
-thread_t *find_runnable(void){
-	thread_t *t = thread_s;
-	if(t == NULL){
-		return NULL;
-	}
-	thread_s = t->next;
-	if(thread_s != NULL){
-		thread_s->prev = NULL;
+	if(before != NULL){
+		before->prev = t;
 	}else{
-		thread_e = NULL;
+		q->last = t;
 	}
-	return t;
 }
 
 void dequeue_thread(thread_t *t){
-	thread_t *q = thread_s;
-	while(q != NULL && q != t) q = q->next;
+	thread_queue_t *q = t->queue;
 	if(q == NULL){
 		return;
 	}
 	if(t->prev != NULL){
 		t->prev->next = t->next;
 	}else{
-		thread_s = t->next;
+		q->first = t->next;
 	}
 	if(t->next != NULL){
 		t->next->prev = t->prev;
 	}else{
-		thread_e = t->prev;
+		q->last = t->prev;
 	}
 	t->next = t->prev = NULL;
+	t->queue = NULL;
+}
+
+// (a paused one isn't on a queue, until it's resumed)
+void enqueue_thread(thread_t *t){
+	if(t->paused){
+		t->parked = true;
+	}else{
+		queue_insert(&runnable, t, NULL);
+	}
+}
+
+void wake_threads(thread_queue_t *q){
+	while(q->first != NULL){
+		thread_t *t = q->first;
+		dequeue_thread(t);
+		enqueue_thread(t);
+	}
+}
+
+thread_t *find_runnable(void){
+	thread_t *t = runnable.first;
+	if(t != NULL){
+		dequeue_thread(t);
+	}
+	return t;
+}
+
+void wait_on(thread_queue_t *q){
+	queue_insert(q, running_thread(), NULL);
+	switch_threads = true;
+}
+
+void sleep_until(time_t time){
+	thread_t *t = running_thread();
+	thread_t *before = sleeping.first;
+	while(before != NULL && before->sleep_till <= time){
+		before = before->next;
+	}
+	t->sleep_till = time;
+	queue_insert(&sleeping, t, before);
+	switch_threads = true;
+}
+
+void pause_thread(thread_t *t){
+	t->paused = true;
+	if(t->queue == &runnable){
+		dequeue_thread(t);
+		t->parked = true;
+	}else if(t == running_thread() && t->queue == NULL){
+		t->parked = true;
+		switch_threads = true;
+	} // (one that's waiting for something carries on with that)
+}
+
+void resume_thread(thread_t *t){
+	t->paused = false;
+	if(t->parked){
+		t->parked = false;
+		enqueue_thread(t);
+	}
 }
 
 void sched_tick(void){ // one tick goes by
 	// Wake up any sleeping threads which need waking up.
-	// We do this by picking threads off the sleep_q,
-	// and either waking them or leaving them on the sleep_q,
-	// until we get to the end. Then sleep_q contains the
-	// threads which we didn't wake up.
-	
-	thread_t * t;
-	thread_t * n = NULL;
-	if(sleep_q == NULL){
-		return;
+	while(sleeping.first != NULL && sleeping.first->sleep_till <= get_time()){
+		thread_t *t = sleeping.first;
+		dequeue_thread(t);
+		enqueue_thread(t);
 	}
-	if(sleep_q->next == NULL){
-		if(sleep_q->sleep_till <= get_time()){
-			enqueue_thread(sleep_q);
-			sleep_q = NULL;
-		} // else do nothing
-		return;
-	}
-	while(sleep_q != NULL){
-		t = sleep_q;
-		sleep_q = sleep_q->next;
-		if (t) {
-			if (t->sleep_till <= get_time())
-				enqueue_thread(t);
-			else{
-				t->next = n;
-				n = t;
-			}
-		}
-	}
-	
-	sleep_q = n;
 }

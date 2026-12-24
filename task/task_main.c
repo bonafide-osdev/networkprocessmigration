@@ -49,10 +49,15 @@ void timer_interrupt(u8 irq) { // call me every 1/100th of a second
 }
 
 void task_switch(void){
-	// put myself at the end of the queue (could get run again straight away)
-	if(running_thread() != NULL){
-		enqueue_thread(running_thread());
+	thread_t *t = running_thread();
+	// put myself at the end of the queue (could get run again straight away), unless i'm waiting
+	if(t != NULL && t->queue == NULL && !t->parked){
+		enqueue_thread(t);
 	}
 	running_thread() = find_runnable();
-	thread_load(running_thread());
+	if(running_thread() != NULL){
+		thread_load(running_thread());
+	}else{
+		arch_idle();
+	}
 }

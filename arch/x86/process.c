@@ -7,9 +7,6 @@
 #include "local.h"
 
 void thread_load(thread_t *t){
-	if(t == NULL){ // nothing else to run: carry on with what was interrupted
-		return;
-	}
 	if(t->process->page_directory != read_cr3()){
 		write_cr3(t->process->page_directory);
 	}
@@ -86,6 +83,9 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	p->rtc++;
 	t->empty = false;
 	t->paused = false;
+	t->parked = false;
+	t->queue = NULL;
+	t->next = t->prev = NULL;
 	t->process = p;
 	t->times_scheduled = 0; // not yet run
 	t->data = 0;

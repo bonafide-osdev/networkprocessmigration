@@ -3,10 +3,17 @@
 // is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
+// Threads that wait for the same thing, in the order that they came
+typedef struct thread_queue_s {
+	struct thread_s *first;
+	struct thread_s *last;
+} thread_queue_t;
+
 typedef struct thread_s {
 	// Thread information
 	bool empty;
 	bool paused;
+	bool parked; // it would be running, if it wasn't paused
 	struct process_s * process; // what process i belong to
 
 	// Context information
@@ -25,7 +32,8 @@ typedef struct thread_s {
 
 	time_t sleep_till;
 
-	// The thread's place in whatever queue it's waiting on.
+	// The queue that it's on, and its place there. (NULL: it's running, or parked)
+	thread_queue_t *queue;
 	struct thread_s * next;
 	struct thread_s * prev;
 		
@@ -68,7 +76,12 @@ u32 my_cpu_id(void);
 
 void timer_interrupt(u8 irq);
 void task_switch(void);
-bool enqueue_thread(thread_t *t); // after the others that can run
+void enqueue_thread(thread_t *t); // it can run now, after the others (once it isn't paused)
+// The running thread stops until something wakes it. It's still running until this
+// system call ends, and what that returns is what the thread gets once it's awake
+void wait_on(thread_queue_t *q);
+void sleep_until(time_t time);
+void wake_threads(thread_queue_t *q); // all of them
 pointer kstack_alloc(void);
 void kstack_free(pointer addr);
 bool task_init(void);

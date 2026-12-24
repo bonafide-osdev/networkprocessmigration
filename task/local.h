@@ -6,4 +6,6 @@
 bool queues_init(void);
 void sched_tick(void);
 thread_t *find_runnable(void);
-void dequeue_thread(thread_t *t); // if it's in the queue of those that can run
+void dequeue_thread(thread_t *t); // from whichever one it's on, if any
+void pause_thread(thread_t *t);
+void resume_thread(thread_t *t);
