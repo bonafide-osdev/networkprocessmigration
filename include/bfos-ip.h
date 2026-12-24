@@ -69,6 +69,8 @@ void ipmm_object_close( ipmm_cap_object_t *imo , struct process_s *p , cap_id ca
 // There's something new for this process's threads that are waiting in ipc_recv
 // (a message, or that an end is gone): they look again
 void ipc_wake( struct process_s *p );
+// A process has ended: whoever has a cap for it gets that as they would a closed connection
+void ipc_process_ended( struct process_s *p );
 // Is this end gone ? (or is there someone there, on this machine or another)
 bool ipc_object_gone( const ipc_cap_object_t *ico , int side );
 // Put a message at the end of this end's queue. (With system.p_lock)

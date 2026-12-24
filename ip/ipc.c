@@ -235,6 +235,49 @@ static bool has_news(const ipc_cap_object_t *ico, int me){
 	return ico->mesgs[me] != NULL || (ipc_object_gone(ico, !me) && !ico->told[me]);
 }
 
+void ipc_process_ended( process_t *p ){
+	p->ended = true;
+	p->ended_order = next_order();
+	// (anything can have a cap for it, and this doesn't happen often. Those that don't look again, and wait)
+	for(u32 i = 0; i < system.process_count; i++){
+		ipc_wake(process_at(i));
+	}
+}
+
+// (with system.p_lock) Has the process that this cap is for ended ? order is when we found out
+static bool process_ended(const cap_t *c, u32 *order){
+	if(c->kernel.type == far_process_cap_t){
+		const ipc_cap_object_t *ico = c->info.ico;
+		*order = ico->gone_order;
+		return ipc_object_gone(ico, !ipc_object_end((ipc_cap_object_t *)ico, running_proc(), c->id));
+	}
+	if(c->kernel.type != process_cap_t || c->info.process == NULL){
+		return false;
+	}
+	*order = c->info.process->ended_order;
+	return c->info.process->ended;
+}
+
+// Do they know ?
+static bool *process_told(cap_t *c){
+	return (c->kernel.type == process_cap_t) ? &c->told : &c->info.ico->told[ipc_object_end(c->info.ico, running_proc(), c->id)];
+}
+
+// The same for a cap that could be anything. told: they do now. can_wait is set if it hasn't, but could
+static bool check_process(cap_id cap, bool told, bool *can_wait){
+	bool ended = false;
+	while(grab_lock(&system.p_lock)) ;
+	if(cap_check(cap, process_cap_t)){
+		cap_t *c = &running_proc()->caps->table[cap.split.index];
+		u32 order;
+		ended = process_ended(c, &order);
+		if(!ended) *can_wait = true;
+		if(ended && told) *process_told(c) = true;
+	}
+	release_lock(&system.p_lock);
+	return ended;
+}
+
 // The one of our caps that has the oldest thing to receive, or 0
 static cap_id ipc_find_data(void){
 	process_t *p = running_proc();
@@ -243,6 +286,11 @@ static cap_id ipc_find_data(void){
 	u32 oldest = 0;
 	for(u32 i = 0; i < p->caps->size; i++){
 		cap_t *c = &p->caps->table[i];
+		u32 ended;
+		if(process_ended(c, &ended) && !*process_told(c) && (found.id == 0 || (int)(ended - oldest) < 0)){
+			found = c->id;
+			oldest = ended;
+		}
 		if(c->kernel.type != ipc_cap_t){
 			continue;
 		}
@@ -302,6 +350,8 @@ size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , 
 			found = true;
 		}
 		release_lock(&ico->lock);
+	}else if(check_process(cap, c->id == 0, &can_wait)){ // (there's no message, as if an end was gone)
+		found = true;
 	}
 	if(finished != NULL){
 		for(size_t i = finished->cdone; i < finished->clen; i++){

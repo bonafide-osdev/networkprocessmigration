@@ -69,6 +69,8 @@ typedef struct process_s {
 	cap_table_t *caps;
 	size_t users; // how many threads i have, and caps there are for me
 	bool dead; // i had threads, and they've all ended (or i never will have any)
+	bool ended; // and everything i had is freed: whoever has a cap for me can be told
+	u32 ended_order; // when that was (see next_order)
 	net_id home; // the machine that i'm running for (BADHOST: this one)
 	bool orphan; // that's lost, so i have to end
 	bool finished; // i'm on system.finished, which has the next one

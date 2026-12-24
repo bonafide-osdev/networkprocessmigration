@@ -69,6 +69,7 @@ static cap_t *take_table_cap(cap_table_t *t, enum cap_type type){
 	cap_t *c = &t->table[t->first_free_cap.split.index];
 	t->first_free_cap.id = c->info.free.next.id;
 	c->info.process = NULL;
+	c->told = false;
 	c->kernel.type = type;
 	c->id.split.version++;
 	return c;

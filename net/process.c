@@ -53,6 +53,9 @@ cap_id net_process_create(net_id machine, bool again){
 		}
 		t->making.id = 0;
 		release_lock(&system.p_lock);
+		if(ico != NULL && ico->made.id != 0){
+			ico->told[0] = false;
+		}
 		if(ico == NULL || ico->made.id != 0){
 			return (ico != NULL) ? cap : none;
 		}
@@ -65,6 +68,7 @@ cap_id net_process_create(net_id machine, bool again){
 		ico->process = true;
 	}
 	if(ico != NULL && (t->making = cap_give_end(ico, 0, p, far_process_cap_t)).id != 0){
+		ico->told[0] = true; // (they don't know about it until there's an answer)
 		ico->asks++;
 		send_about(ico, 1, (net_frame_t){ .type = net_frame_process, .info = NET_ARCH }, NULL, NULL);
 		net_wait();

@@ -105,6 +105,9 @@ void process_collect(void){
 			arch_process_delete(p);
 		}else{
 			p->finished = false; // (it's deleted when they've gone)
+			if(!p->ended){
+				ipc_process_ended(p);
+			}
 		}
 	}
 }

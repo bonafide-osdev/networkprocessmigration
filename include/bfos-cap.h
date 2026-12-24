@@ -56,6 +56,7 @@ typedef struct cap_s {
 	struct {
 		enum cap_type type; // What type of cap is this?
 	} kernel;
+	bool told; // (a process's, if it's on this machine) do they know that it's ended ?
 	cap_id id; // the clients id for this cap;
 } cap_t;
 
