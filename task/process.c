@@ -105,14 +105,30 @@ void process_collect(void){
 	}
 }
 
-cap_id process_create( bool force_local , pointer machine_type , size_t mt_size ){
+// Which machine is this the name of ? (BADHOST: it isn't one)
+static net_id find_host( const char *name , size_t size ){
+	net_id host = 0;
+	size_t i;
+	for(i = 0; i < size && name[i] != '\0'; i++){
+		const char c = name[i];
+		if(i == 8 || !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))){
+			return BADHOST;
+		}
+		host = host * 16 + ((c <= '9') ? c - '0' : c - 'a' + 10);
+	}
+	return host;
+}
+
+cap_id process_create( bool force_local , pointer machine_type , size_t mt_size , bool again ){
 	// first we need to determine if there is someone else who will take this process
 	net_id bhost = BADHOST;
-	if(!force_local && (bhost = better_host()) != BADHOST){
+	if(!force_local && (bhost = find_host((const char *)machine_type, mt_size)) == BADHOST){
+		bhost = better_host();
+	}
+	if(bhost != BADHOST){
 		// ok bhost is better to run a new process on
 		// so we will send it there
-		debug_printf("process_create: network start NOT IMPLEMENTED\n");
-		return (cap_id){ 0 };
+		return net_process_create(bhost, again);
 	}else{
 		// either localhost was forced, or we are the best host to start on
 		process_t *p = arch_process_create(false);
@@ -132,9 +148,12 @@ cap_id process_create( bool force_local , pointer machine_type , size_t mt_size 
 
 // Share pages of this process's with another one. It can't write to them: it
 // gets its own copy of a page if it tries
-bool process_map( cap_id cap , pointer start , pointer lstart , size_t size ){
+bool process_map( cap_id cap , pointer start , pointer lstart , size_t size , bool read_only , bool again ){
 	if(start % PAGE_SIZE || lstart % PAGE_SIZE){
 		return false;
+	}
+	if(cap_far_process(cap) != NULL){
+		return net_process_map(cap, start, lstart, size, read_only, again);
 	}
 	process_t *me = running_proc();
 	process_t *to = me->caps->table[cap.split.index].info.process;

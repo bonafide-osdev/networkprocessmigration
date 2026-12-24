@@ -136,11 +136,19 @@ bool cap_check(cap_id cap, int type){
 	if(!cap_in_table(t, cap)){
 		return false;
 	}
-	return type == any_cap_t || (int)t->table[cap.split.index].kernel.type == type;
+	const enum cap_type is = t->table[cap.split.index].kernel.type;
+	if(is == control_cap_t){
+		return false;
+	}
+	return type == any_cap_t || (int)is == type || (type == process_cap_t && is == far_process_cap_t);
 }
 
 ipc_cap_object_t *cap_find_r(cap_id cap){
 	return cap_in_table(system.rcaps, cap) ? system.rcaps->table[cap.split.index].info.ico : NULL;
+}
+
+ipc_cap_object_t *cap_far_process(cap_id cap){
+	return cap_check(cap, far_process_cap_t) ? running_proc()->caps->table[cap.split.index].info.ico : NULL;
 }
 
 // Put a cap back in its table's free list
@@ -164,7 +172,8 @@ void cap_delete_r(cap_id cap){
 static void cap_delete(process_t *p, cap_id cap){
 	cap_table_t *t = p->caps;
 	cap_t *c = &t->table[cap.split.index];
-	if(c->kernel.type == ipc_cap_t && c->info.ico != NULL){
+	const enum cap_type type = c->kernel.type;
+	if((type == ipc_cap_t || type == far_process_cap_t || type == control_cap_t) && c->info.ico != NULL){
 		ipc_mesg_t *im = ipc_object_close(c->info.ico, ipc_object_end(c->info.ico, p, c->id));
 		if(im != NULL){
 			ipc_mesg_t *last = im;
@@ -180,6 +189,9 @@ static void cap_delete(process_t *p, cap_id cap){
 	}
 	if(c->kernel.type == process_cap_t && c->info.process != NULL){
 		process_unuse(c->info.process);
+	}
+	if(type == control_cap_t){
+		process_unuse(p); // (see recv_process)
 	}
 	free_cap(t, cap);
 }
@@ -202,6 +214,12 @@ static void delete_caps(process_t *p, cap_id cap){
 	}
 }
 
+void cap_end_control(ipc_cap_object_t *ico){
+	cap_delete_r(ico->cap[1]);
+	ico->link[1].machine = BADHOST;
+	cap_delete(ico->proc[0], ico->cap[0]);
+}
+
 // The process that a cap can give things to (its own, or an IPC cap's other end)
 static process_t *cap_target(cap_id cap){
 	cap_t *c = &running_proc()->caps->table[cap.split.index];
@@ -216,26 +234,22 @@ static process_t *cap_target(cap_id cap){
 		ipmm_cap_object_t *imo = c->info.imo;
 		return (imo->proc[0] == running_proc() && imo->cap[0].id == c->id.id) ? imo->proc[1] : imo->proc[0];
 	}
+	if(c->kernel.type == far_process_cap_t){
+		return NULL; // (see remote_target)
+	}
 	debug_printf("CAP: can't use type %i to give things to\n", c->kernel.type);
 	return NULL;
 }
 
-// The connection of an IPC cap whose other end is on another machine, and which end that is.
+// The connection of a cap whose other end (or process) is on another machine, and which end that is.
 // (NULL: it isn't one)
 static ipc_cap_object_t *remote_target(cap_id cap, int *side){
-	if(!cap_check(cap, ipc_cap_t)){
+	if(!cap_check(cap, ipc_cap_t) && !cap_check(cap, far_process_cap_t)){
 		return NULL;
 	}
 	ipc_cap_object_t *ico = running_proc()->caps->table[cap.split.index].info.ico;
 	*side = !ipc_object_end(ico, running_proc(), cap);
 	return (ico->link[*side].machine != BADHOST && ico != system.net) ? ico : NULL;
-}
-
-// Wait for another machine: this thread does the same system call again when there's news
-static bool wait_for_end(void){
-	running_thread()->again = true;
-	wait_on(&running_proc()->ipc_queue);
-	return false;
 }
 
 // The same as cap_create_us, for when the other end is on another machine: its kernel makes
@@ -253,7 +267,7 @@ static bool create_remote(cap_id cap, cap_id *caps){
 			t->making.id = 0;
 			return true;
 		}else if(!ipc_object_gone(ico, 1)){
-			return wait_for_end();
+			return net_wait();
 		}
 		delete_caps(p, t->making);
 	}
@@ -271,7 +285,7 @@ static bool create_remote(cap_id cap, cap_id *caps){
 	}
 	ico->told[0] = true; // (if it doesn't work, nobody but us needs to know)
 	net_send_create(to, side, ico, 1);
-	return wait_for_end();
+	return net_wait();
 }
 
 // Make an IPC or IPMM cap for us, and its other end for them. caps is a
@@ -433,6 +447,7 @@ void cap_delete_thread(process_t *p, thread_t *t){
 	if(t->making.id != 0 && cap_in_table(p->caps, t->making)){
 		delete_caps(p, t->making);
 	}
+	net_forget_thread(p, t);
 	for(u32 i = 0; i < p->caps->size; i++){
 		cap_t *c = &p->caps->table[i];
 		if(c->kernel.type == thread_cap_t && c->info.thread == t){

@@ -35,6 +35,7 @@ typedef struct thread_s {
 	// end of (0: it isn't), and whether it's tried before (see cap_create_us)
 	cap_id making;
 	bool making_again;
+	size_t sent; // how much of what it's mapping in a process on another machine is there
 
 	time_t sleep_till;
 
@@ -87,9 +88,10 @@ bool thread_delete( cap_id cap );
 bool yield(void);
 
 void set_description( process_t *p , const char *description ); // (only its first 16 chars)
-cap_id process_create( bool force_local , pointer machine_type , size_t mt_size );
-bool process_map( cap_id cap , pointer start , pointer lstart , size_t size );
-bool process_thread_create( cap_id cap , pointer start , pointer stack );
+// (machine_type can be a machine: its net_id, in hex. These can all wait for another one)
+cap_id process_create( bool force_local , pointer machine_type , size_t mt_size , bool again );
+bool process_map( cap_id cap , pointer start , pointer lstart , size_t size , bool read_only , bool again );
+bool process_thread_create( cap_id cap , pointer start , pointer stack , bool again );
 
 // A process ends when its last thread does: the caps and memory that it has are freed.
 // It's deleted once there are no caps for it either. (Both of those are a bit later, by

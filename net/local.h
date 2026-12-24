@@ -10,7 +10,11 @@ enum net_frame_type {
 	net_frame_close, // the other end's gone
 	net_frame_link, // from is what to call this connection
 	net_frame_create, // make a new connection to whoever this is for (info: what we call it)
-	net_frame_made // that's done (info: which cap they have for it)
+	net_frame_made, // that's done (info: which cap they have for it)
+	// These are about processes: see process.c
+	net_frame_process, // make a process (info: NET_ARCH). from is a connection for what's done to it
+	net_frame_map, // give it some memory (a net_map_t, and what's in it)
+	net_frame_start // start a thread in it (a net_start_t)
 };
 
 typedef struct net_frame_s {
@@ -33,3 +37,23 @@ void send_about(ipc_cap_object_t *ico, int side, net_frame_t f, const net_end_t 
 ipc_cap_object_t *find_link(net_id machine, cap_id to, cap_id from, int *side);
 // We don't want an end that another machine has sent us
 void refuse_end(net_id machine, cap_id from);
+
+// process.c: what another machine wants done with a process here. (ico is its connection to it)
+#define NET_MAP_PAGES 16 // the most in one net_frame_map
+#define NET_MAP_MAX (sizeof(net_map_t) + NET_MAP_PAGES * PAGE_SIZE)
+
+typedef struct net_map_s {
+	pointer start;
+	u32 pages;
+	u32 empty; // a bit for each that has only 0s in it. (The others come after this)
+	u32 read_only;
+} net_map_t;
+
+typedef struct net_start_s {
+	pointer start;
+	pointer stack;
+} net_start_t;
+
+void recv_process(net_id machine, const net_frame_t *f);
+void recv_map(ipc_cap_object_t *ico, const net_frame_t *f);
+void recv_start(ipc_cap_object_t *ico, const net_frame_t *f);

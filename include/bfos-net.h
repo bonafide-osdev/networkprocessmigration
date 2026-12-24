@@ -59,5 +59,16 @@ struct ipc_cap_object_s *net_new_link(net_id machine, cap_id cid);
 // waiting for it. (false: there's no memory, and it's still here)
 bool net_send_end(struct ipc_cap_object_s *ico, int side, net_id machine, net_end_t *moved);
 void net_send_waiting(const net_end_t *ends, size_t count);
+// Processes on other machines (process.c). What's here is the same as for one that's on this one,
+// other than that the thread waits. again: it has been, and this is the same system call
+cap_id net_process_create(net_id machine, bool again); // (0: it can't be done)
+bool net_process_map(cap_id cap, pointer start, pointer lstart, size_t size, bool read_only, bool again);
+bool net_process_start(cap_id cap, pointer start, pointer stack, bool again);
+struct process_s;
+struct thread_s;
+void net_forget_thread(struct process_s *p, struct thread_s *t); // it's gone, so it won't get its answer
+// Wait for another machine: this thread does the same system call again when there's news.
+// (Returns false)
+bool net_wait(void);
 // The program that connects us has gone, so everything on other machines is
 void net_lost(void);

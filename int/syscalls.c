@@ -162,21 +162,21 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			break;
 		case 23: // create_process( force_local , machine_type , size );
 			if( check_addr(b , c) ){
-				return process_create( a , b , c ).id;
+				return process_create( a , b , c , again ).id;
 			} else {
 				return false;
 			}
 			break;
-		case 24: // process_map( cap , start , local , size );
+		case 24: // process_map( cap , start , local , size , read_only );
 			if( check_cap(a , process_cap_t) && check_addr(b , d) && check_addr(c , d) ){
-				return process_map( (cap_id){ a } , b , c , d );
+				return process_map( (cap_id){ a } , b , c , d , e == 1 , again );
 			} else {
 				return false;
 			}
 			break;
 		case 25: // process_thread_create( cap , start , stack );
 			if( check_cap(a , process_cap_t) && check_addr(b , 1) && (c == 0 || check_addr(c - 1 , 1)) ){ // (it can get its own stack)
-				return process_thread_create( (cap_id){ a } , b, c );
+				return process_thread_create( (cap_id){ a } , b, c , again );
 			} else {
 				return false;
 			}

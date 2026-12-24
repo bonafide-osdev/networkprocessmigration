@@ -204,7 +204,7 @@ static cap_id put_end(ipc_cap_object_t *ico, int side, process_t *p, net_id mach
 
 static bool recv_mesg(net_id machine, ipc_cap_object_t *ico, int to, const net_frame_t *f){
 	const net_end_t *ends = (const net_end_t *)(f + 1);
-	if(ico == NULL || ipc_object_gone(ico, to)){
+	if(ico == NULL || ico->control || ipc_object_gone(ico, to)){
 		// (it finds out, if it hasn't already. These would have gone with it)
 		for(size_t i = 0; i < f->count; i++){
 			refuse_end(machine, ends[i].from);
@@ -272,13 +272,22 @@ static void recv_create(net_id machine, ipc_cap_object_t *ico, int to, const net
 	}
 }
 
+// An end that's on another machine is gone
+static void close_link(ipc_cap_object_t *ico, int side){
+	if(ico->control){
+		cap_end_control(ico);
+	}else{
+		ipc_mesgs_free(ipc_object_close(ico, side));
+	}
+}
+
 static bool from_net_program(void){
 	return system.net != NULL && system.net->proc[0] == running_proc();
 }
 
 bool net_recv(net_id machine, pointer data, size_t size){
 	const net_frame_t *f = (const net_frame_t *)data;
-	if(!from_net_program() || size < sizeof(net_frame_t) || f->size > IPC_SIZE
+	if(!from_net_program() || size < sizeof(net_frame_t) || f->size > ((f->type == net_frame_map) ? NET_MAP_MAX : IPC_SIZE)
 			|| f->count > IPC_SIZE / sizeof(cap_id)
 			|| size != sizeof(net_frame_t) + f->count * sizeof(net_end_t) + f->size){
 		return false;
@@ -291,6 +300,8 @@ bool net_recv(net_id machine, pointer data, size_t size){
 		ok = (f->info < f->size) && recv_mesg(machine, ico, !side, f);
 	}else if(f->type == net_frame_create){
 		recv_create(machine, ico, !side, f);
+	}else if(f->type == net_frame_process){
+		recv_process(machine, f);
 	}else if(ico == NULL){
 		// (we've closed it, and it didn't know that yet)
 	}else if(f->type == net_frame_received){
@@ -302,16 +313,21 @@ bool net_recv(net_id machine, pointer data, size_t size){
 			}
 		}
 	}else if(f->type == net_frame_close){
-		ipc_mesgs_free(ipc_object_close(ico, side));
+		close_link(ico, side);
 	}else if(f->type == net_frame_link){
 		ico->link[side].cid = f->from;
 	}else if(f->type == net_frame_made){
 		if(ico->proc[!side] != NULL){
 			ico->made.id = f->info;
+			ico->answers++;
 			ipc_wake(ico->proc[!side]);
 		}else{
 			send_about(ico, !side, *f, NULL, NULL);
 		}
+	}else if(f->type == net_frame_map && ico->control){
+		recv_map(ico, f);
+	}else if(f->type == net_frame_start && ico->control){
+		recv_start(ico, f);
 	}else{
 		ok = false;
 	}
@@ -362,7 +378,7 @@ static void close_links(net_id machine){
 		ipc_cap_object_t *ico = c->info.ico;
 		const int side = (ico->link[0].machine != BADHOST && ico->cap[0].id == c->id.id) ? 0 : 1;
 		if(machine == ALLHOST || ico->link[side].machine == machine){
-			ipc_mesgs_free(ipc_object_close(ico, side));
+			close_link(ico, side);
 		}
 	}
 }

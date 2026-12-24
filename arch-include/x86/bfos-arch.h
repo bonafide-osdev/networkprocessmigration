@@ -107,6 +107,8 @@ void init_idt_asm(void);
 #define idt_enable_kernel_mode(i) idt_set_permissions(i, 0x8)
 void idt_set_permissions(int i, int perm);
 
+#define NET_ARCH 1 // which kind of machine this is, for other ones (they can only run the same programs)
+
 #define PAGE_SIZE 4096
 #define PAGE_MASK 0xFFFFF000
 #define SHARE_SIZE 0x400000 // what one page table maps, which is what processes can share

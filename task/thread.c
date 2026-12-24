@@ -12,13 +12,12 @@ cap_id thread_create( pointer start , pointer stack ){
 	return (c == NULL) ? (cap_id){ 0 } : c->id;
 }
 
-bool process_thread_create( cap_id cap , pointer start , pointer stack ){
-	// if(cap == local){
-		process_t *p = running_proc()->caps->table[cap.split.index].info.process;
-		return arch_thread_create(p , start , stack ) != NULL;
-	// } else {
-	//	send this message to the correct network system
-	// }
+bool process_thread_create( cap_id cap , pointer start , pointer stack , bool again ){
+	if(cap_far_process(cap) != NULL){
+		return net_process_start(cap, start, stack, again);
+	}
+	process_t *p = running_proc()->caps->table[cap.split.index].info.process;
+	return arch_thread_create(p , start , stack ) != NULL;
 }
 
 // (syscalls.c checks the caps these get)
