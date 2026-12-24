@@ -68,6 +68,8 @@ typedef struct process_s {
 	cap_table_t *caps;
 	size_t users; // how many threads i have, and caps there are for me
 	bool dead; // i had threads, and they've all ended (or i never will have any)
+	net_id home; // the machine that i'm running for (BADHOST: this one)
+	bool orphan; // that's lost, so i have to end
 	bool finished; // i'm on system.finished, which has the next one
 	struct process_s *next_finished;
 	struct io_range_s *ports; // which I/O ports it has
@@ -99,6 +101,8 @@ void process_collect(void);
 // End all of its threads (which can include the one that's running), and so the process
 void process_kill(process_t *p);
 bool process_destroy( cap_id cap );
+// End everything that's running here for a machine (or for any: ALLHOST)
+void process_end_all(net_id home);
 
 u32 my_cpu_id(void);
 

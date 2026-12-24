@@ -14,6 +14,7 @@ bool __attribute__((section("init"))) system_init(void){
 	system.p_lock = initial_lock; // setup the process list lock
 	system.process_count = 0x0; // no processes
 	system.finished = NULL;
+	system.orphans = false;
 	system.ipc_order = 0; // no messages
 	system.rcaps = NULL; // no captable
 	system.net = NULL; // no network

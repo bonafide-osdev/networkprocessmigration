@@ -373,6 +373,7 @@ bool net_machine_gone(net_id machine){
 	}
 	while(grab_lock(&system.p_lock)) ;
 	close_links(machine);
+	process_end_all(machine);
 	release_lock(&system.p_lock);
 	return true;
 }
@@ -380,4 +381,5 @@ bool net_machine_gone(net_id machine){
 void net_lost(void){
 	system.net = NULL;
 	close_links(ALLHOST);
+	process_end_all(ALLHOST);
 }

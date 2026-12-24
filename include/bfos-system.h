@@ -14,6 +14,7 @@ typedef struct {
 	lock p_lock; // lock for the process list
 	u32 process_count; // how many processes
 	process_t *finished; // those that have something for process_collect to free
+	bool orphans; // are there any processes that have to end ? (see process_end_all)
 	u32 ipc_order; // the last message's (see next_order)
 	cap_table_t *rcaps; // all the remote caps
 	ipc_cap_object_t *net; // the program that connects us to the network (NULL: there isn't one)

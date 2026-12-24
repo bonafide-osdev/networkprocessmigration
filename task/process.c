@@ -62,7 +62,31 @@ bool process_destroy( cap_id cap ){
 	return true;
 }
 
+void process_end_all( net_id home ){
+	for(u32 i = 0; i < system.process_count; i++){
+		process_t *p = process_at(i);
+		if(p->home != BADHOST && (home == ALLHOST || p->home == home)){
+			p->orphan = system.orphans = true;
+			switch_threads = true; // (process_collect does it)
+		}
+	}
+}
+
 void process_collect(void){
+	while(system.orphans){
+		system.orphans = false;
+		for(u32 i = 0; i < system.process_count; i++){
+			process_t *p = process_at(i);
+			if(p->orphan && p->rtc > 0){ // (or it's ending anyway)
+				debug_printf("PROCESS: '%s' is ended, as the machine that it was for is gone\n", p->description);
+				if(running_thread() != NULL && running_thread()->process == p){
+					running_thread() = NULL; // (it's in the queue now, like the others)
+				}
+				process_kill(p);
+			}
+			p->orphan = false;
+		}
+	}
 	while(system.finished != NULL){
 		process_t *p = system.finished;
 		system.finished = p->next_finished;
@@ -99,6 +123,7 @@ cap_id process_create( bool force_local , pointer machine_type , size_t mt_size 
 			}
 			return (cap_id){ 0 };
 		}
+		p->home = running_proc()->home; // (if it has to end, so does what it started)
 		c->info.process = p;
 		process_use(p);
 		return c->id;
