@@ -6,9 +6,30 @@
 #include "bfos-all.h"
 #include "local.h"
 
-thread_t *task_pt[16];
-kernel_irq_handler irq_handlers[16];
+#define IRQS 16
+kernel_irq_handler irq_handlers[IRQS];
+static thread_queue_t irq_queue[IRQS]; // what's waiting for each one
+static bool irq_missed[IRQS]; // there's been one, when nothing was
 bool use_pic = false;
+
+// PCI devices can share an IRQ, so theirs last until they've been dealt with. The
+// others are only there for a moment. The BIOS sets these registers to say which
+// are which, a bit for each (the pic uses them itself)
+#define ELCR_1 0x4D0
+#define ELCR_2 0x4D1
+#define NEVER_LEVEL 0x2107 // (the timer, keyboard, second pic, clock and FPU)
+static u16 level_irqs = 0;
+
+static void __attribute__((section("init"))) find_level_irqs(void){
+	u16 elcr = inportb(ELCR_1) | (inportb(ELCR_2) << 8);
+	if((elcr & NEVER_LEVEL) == 0){ // (or it doesn't have them)
+		level_irqs = elcr;
+	}
+}
+
+bool irq_is_level(u8 irq){
+	return irq < IRQS && (level_irqs & (1 << irq)) != 0;
+}
 
 static void pic_reset(void){
 	outportb(0x20,0x20);
@@ -38,36 +59,34 @@ static void unmask_irq(u8 irq) {
 }
 
 void irq_handler(u32 irq) {
-	// If IRQ handlers are separate tasks we should keep the
-	// PIC enabled as much as we can. The separate devices will
-	// still be disabled anyway so it doesn't matter about getting
-	// interrupts before the task's ready.
+	if(irq_handlers[irq] == NULL){ // (or it's the kernel's)
+		bool missed = (irq_queue[irq].first == NULL);
+		if(missed || irq_is_level(irq)){
+			// It's off until something waits for it again, as a device can keep
+			// asking until it's dealt with. (The ioapic forgets those that come
+			// while it's off, unless they're the sort that last, but one's enough)
+			irq_missed[irq] = missed;
+			mask_irq(irq);
+		}
+		if(missed){
+			debug_printf("Got IRQ %i\n", irq);
+		}
+		wake_threads_first(&irq_queue[irq]); // (just the once: they wait again)
+	}
 	if(use_pic)
 		pic_reset();
 	else{
 		apic_eoi();
 	}
-	
-	if(irq != 0)
-		debug_printf("Got IRQ %i\n", irq);
-
-	// First of all check if the kernel wants to do anything with it
-	if (irq_handlers[irq])
+	if(irq_handlers[irq] != NULL){
 		irq_handlers[irq](irq);
-
-	// then wake the thread that's waiting for it (just the once: it waits again)
-	if(task_pt[irq] != NULL){
-		enqueue_thread(task_pt[irq]);
-		task_pt[irq] = NULL;
-		if(irq_handlers[irq] == 0){ // only mask if the kernel's NOT using it too
-			mask_irq(irq);
-		}
 	}
 }
 
 bool __attribute__((section("init"))) pic_init(void) {
 	int i;
 	use_pic = true;
+	find_level_irqs();
 	// Program the PIC
 	outportb(0x20, 0x11);
 	outportb(0xa0, 0x11);
@@ -90,10 +109,11 @@ bool __attribute__((section("init"))) pic_init(void) {
 	// And, er, switch on the PIC
 	pic_reset();
 
-	// Reset the IRQ handler thread id thingies
-	for (i = 0; i < 16; i++) {
-		irq_handlers[i] = (void *)0;
-		task_pt[i] = NULL;
+	// Reset the IRQ handler thingies
+	for (i = 0; i < IRQS; i++) {
+		irq_handlers[i] = NULL;
+		irq_queue[i].first = irq_queue[i].last = NULL;
+		irq_missed[i] = false;
 	}
 	return true; // we should be checking, but ive never known it to fail
 }
@@ -116,12 +136,13 @@ void set_kernel_irq(u8 irq, kernel_irq_handler proc) {
 	unmask_irq(irq);
 }
 
-void set_irq(u8 irq, thread_t *t) {
-	if (irq == 0 || irq > 15) return;
-		
-	task_pt[irq] = t;
-	
-	//enqueue_self(0);
-
+bool wait_irq(pointer irq){
+	if(irq == 0 || irq >= IRQS || irq_handlers[irq] != NULL) return false; // (it's the kernel's)
 	unmask_irq(irq);
+	if(irq_missed[irq]){
+		irq_missed[irq] = false;
+	}else{
+		wait_on(&irq_queue[irq]);
+	}
+	return true;
 }

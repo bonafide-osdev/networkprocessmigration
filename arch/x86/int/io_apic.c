@@ -33,6 +33,8 @@ bool __attribute__((section("init"))) ioapic_init(void){
 
 	
 	struct ioapic_route route;
+	route.lower.whole = 0;
+	route.dest.upper = 0;
 	route.lower.bitfield.dest_mode = 0;
 	route.lower.bitfield.mask = 0;
 	route.dest.physical.physical_dest = 0;
@@ -47,6 +49,7 @@ bool __attribute__((section("init"))) ioapic_init(void){
 	route.lower.bitfield.mask = 1;
 	for(i = 1; i < 16; i++){ // now lets turn everything else off (for now)
 		if(irq_redirect[i] == irq_redirect[0]) continue; // the timer took its pin
+		route.lower.bitfield.trigger = irq_is_level(i);
 		route.lower.bitfield.vector = 0x20 + i; // remap it to where the pic would send it normally
 		idt_enable_kernel_mode(0x20 + i);	
 		ioapic_write(0x11+(irq_redirect[i]*2), route.dest.upper);

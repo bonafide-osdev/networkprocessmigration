@@ -55,14 +55,17 @@ static bool __attribute__((section("init"))) apic_find(void){ // find the apic's
 }
 
 static void __attribute__((section("init"))) apic_config(void){ // setup the apic just how we like it
-	apic_write(APIC_SIVR, 0x1ff); // enable the apic and connect to idt entry 0xff
+	idt_enable_kernel_mode(APIC_LINT1_INT);
+	idt_enable_kernel_mode(APIC_ERROR_INT);
+	idt_enable_kernel_mode(APIC_SPURIOUS_INT);
+	apic_write(APIC_SIVR, 0x100 | APIC_SPURIOUS_INT); // enable the apic and connect to its idt entry
 
 	// apic_write(APIC_LVT_T, 0xf0); // connects the timer to 0xf0 (we dont use this yet)
 	apic_write(APIC_LINT0, 0x700); // LINT0 is the PIC (ExtINT: it gives the idt entry)
 	
-	apic_write(APIC_LINT1, 0xf2); // connect LINT1 to idt entry 0xf2
+	apic_write(APIC_LINT1, APIC_LINT1_INT); // connect LINT1 to its idt entry
 	
-	apic_write(APIC_LVT_ER, 0xf3); // connect error to idt entry 0xf3
+	apic_write(APIC_LVT_ER, APIC_ERROR_INT); // connect error to its idt entry
 }
 
 bool apic_send_ipi(u8 id, u8 mode, u8 vector){

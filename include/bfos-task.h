@@ -85,6 +85,7 @@ void enqueue_thread(thread_t *t); // it can run now, after the others (once it i
 void wait_on(thread_queue_t *q);
 void sleep_until(time_t time);
 void wake_threads(thread_queue_t *q); // all of them
+void wake_threads_first(thread_queue_t *q); // they run before any others
 pointer kstack_alloc(void);
 void kstack_free(pointer addr);
 bool task_init(void);

@@ -132,6 +132,12 @@ u32 interrupt_handler(u32 stack) {
 		case 0x13:
 			fpu_fault();
 			break;
+		case APIC_LINT1_INT:
+		case APIC_ERROR_INT:
+			apic_eoi(); // (nothing uses them yet)
+			break;
+		case APIC_SPURIOUS_INT: // (an IRQ that was turned off just as it came)
+			break;
 		default:
 			debug_printf("DIDNT UNDERSTAND 0x%x\n",current_int);
 			do_print();

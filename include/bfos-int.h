@@ -4,9 +4,10 @@
 // this code is covered by the BGL (BFOS Global License)
 
 // stuff needed by syscalls.h
+// Wait for an IRQ (or for nothing, if there's been one since the last time). It's off
+// until something first waits for it. false: it isn't one that a program can wait for
 bool wait_irq( pointer irq );
 
-struct thread_s;
 typedef void (*kernel_irq_handler)(u8 irq);
 bool int_init(void);
 bool int_init_mm(void);
@@ -17,5 +18,4 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 bool init_int(void);
 bool init_int_mm(void);
 void set_kernel_irq(u8 irq, kernel_irq_handler proc);
-void set_irq(u8 irq, struct thread_s *t);
 void arch_syscall(void); // do the one that the running thread's registers say

@@ -18,8 +18,7 @@ extern void * interrupt_stack;
 bool pic_init(void);
 void disable_pic(void); // for when the IO APIC gets the IRQs
 bool pit_init(void);
-
-extern thread_t *task_pt[16];
+bool irq_is_level(u8 irq); // does it last until the device has been dealt with ?
 
 extern kernel_irq_handler irq_handlers[16];
 extern bool use_pic;
@@ -151,6 +150,11 @@ struct ioapic_route {
 	} dest;
 
 } __attribute__ ((packed));
+
+// The idt entries that the apic uses (see apic_config)
+#define APIC_LINT1_INT	0xf2
+#define APIC_ERROR_INT	0xf3
+#define APIC_SPURIOUS_INT	0xff
 
 extern unsigned char irq_redirect[16];
 

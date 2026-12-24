@@ -70,6 +70,19 @@ void wake_threads(thread_queue_t *q){
 	}
 }
 
+void wake_threads_first(thread_queue_t *q){
+	thread_t *before = runnable.first;
+	while(q->first != NULL){
+		thread_t *t = q->first;
+		dequeue_thread(t);
+		if(t->paused){
+			enqueue_thread(t); // (not until it's resumed)
+		}else{
+			queue_insert(&runnable, t, before);
+		}
+	}
+}
+
 thread_t *find_runnable(void){
 	thread_t *t = runnable.first;
 	if(t != NULL){
