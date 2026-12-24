@@ -12,7 +12,12 @@
 // gone. What's here is what's only for processes: making them, their memory, and starting them.
 //
 // Each thing that's asked has an answer (a net_frame_made), and whoever asked waits for it. The next
-// isn't asked until then: so a machine only gets as much as it has room for, and can say no.
+// isn't asked until then: so a machine only gets as much as it has room for, and can say no. (Other than ending
+// it, which can't fail)
+//
+// The cap can go to other processes, and machines, in the same way as any end. If that's where the
+// process is, it's an ordinary cap for it there. And one for a process that's here can go to another
+// machine: that's a new connection, to another control_cap_t.
 //
 // The process belongs to the machine that made it, even once that has no cap for it: when that
 // machine's lost, it's ended (see process_end_all). Its own caps all go back there, so nothing else
@@ -56,6 +61,9 @@ cap_id net_process_create(net_id machine, bool again){
 	}
 	// (is it one that we can talk to ?)
 	ico = (find_link(machine, none, (cap_id){ FIRST_LINK }, &side) != NULL) ? net_new_link(machine, none) : NULL;
+	if(ico != NULL){
+		ico->process = true;
+	}
 	if(ico != NULL && (t->making = cap_give_end(ico, 0, p, far_process_cap_t)).id != 0){
 		ico->asks++;
 		send_about(ico, 1, (net_frame_t){ .type = net_frame_process, .info = NET_ARCH }, NULL, NULL);
@@ -65,12 +73,17 @@ cap_id net_process_create(net_id machine, bool again){
 	return none;
 }
 
+// Which end of it the process is at, for whoever has the cap
+static int far_end(const ipc_cap_object_t *ico){
+	return (ico->proc[0] != NULL) ? 1 : 0;
+}
+
 // Can this thread ask for something now ? Or it has, and this says how that went
 enum turn { turn_ask, turn_wait, turn_done, turn_failed };
 
 static enum turn take_turn(ipc_cap_object_t *ico){
 	thread_t *t = running_thread();
-	if(ipc_object_gone(ico, 1)){
+	if(ipc_object_gone(ico, far_end(ico))){
 		ico->asker = NULL;
 		return turn_failed;
 	}
@@ -89,7 +102,7 @@ static void ask(ipc_cap_object_t *ico, enum net_frame_type type, const void *dat
 	ico->asker = running_thread();
 	ico->asks++;
 	ico->made.id = 0;
-	send_about(ico, 1, (net_frame_t){ .type = type, .size = size }, NULL, data);
+	send_about(ico, far_end(ico), (net_frame_t){ .type = type, .size = size }, NULL, data);
 	net_wait();
 }
 
@@ -177,6 +190,15 @@ bool net_process_start(cap_id cap, pointer start, pointer stack, bool again){
 	return turn == turn_done;
 }
 
+void net_process_kill(cap_id cap){
+	while(grab_lock(&system.p_lock)) ;
+	ipc_cap_object_t *ico = cap_far_process(cap);
+	if(!ipc_object_gone(ico, far_end(ico))){ // (or it's ended already)
+		send_about(ico, far_end(ico), (net_frame_t){ .type = net_frame_kill }, NULL, NULL);
+	}
+	release_lock(&system.p_lock);
+}
+
 // What the other machine does with those
 
 static void answer(ipc_cap_object_t *ico, bool ok){
@@ -207,7 +229,7 @@ void recv_process(net_id machine, const net_frame_t *f){
 		process_unuse(p); // (and that's told the other machine)
 		return;
 	}
-	ico->control = true;
+	ico->process = ico->control = true;
 	send_about(ico, 1, (net_frame_t){ .type = net_frame_link }, NULL, NULL);
 	answer(ico, true);
 }
@@ -256,4 +278,11 @@ void recv_start(ipc_cap_object_t *ico, const net_frame_t *f){
 		debug_printf("NET: started a program for machine %x\n", ico->link[1].machine);
 	}
 	answer(ico, ok);
+}
+
+void recv_kill(ipc_cap_object_t *ico){
+	process_t *p = ico->proc[0];
+	release_lock(&system.p_lock); // (this needs it. Nothing else can run meanwhile)
+	process_kill(p);
+	while(grab_lock(&system.p_lock)) ;
 }

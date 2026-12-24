@@ -215,8 +215,10 @@ static void delete_caps(process_t *p, cap_id cap){
 }
 
 void cap_end_control(ipc_cap_object_t *ico){
-	cap_delete_r(ico->cap[1]);
-	ico->link[1].machine = BADHOST;
+	if(ico->link[1].machine != BADHOST){
+		cap_delete_r(ico->cap[1]);
+		ico->link[1].machine = BADHOST;
+	}
 	cap_delete(ico->proc[0], ico->cap[0]);
 }
 
@@ -342,6 +344,11 @@ bool cap_create_us( cap_id cap , pointer caps , enum cap_type type , size_t size
 	return true;
 }
 
+// Is a thread waiting for something that it's asked a process on another machine for ?
+static bool is_asking(const ipc_cap_object_t *ico){
+	return ico->asker != NULL || ico->asks != ico->answers;
+}
+
 // Give one of our caps away. Returns the id it has there: ours is gone
 cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 	cap_id none = { 0 };
@@ -349,12 +356,18 @@ cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 	process_t *to = cap_target(cap_to);
 	// (a copy, as cap_create_p can move the table)
 	cap_t moving = running_proc()->caps->table[cap_donate.split.index];
-	if(moving.kernel.type != process_cap_t && moving.kernel.type != ipc_cap_t){
+	const bool is_end = (moving.kernel.type == ipc_cap_t || moving.kernel.type == far_process_cap_t);
+	if(moving.kernel.type != process_cap_t && !is_end){
 		debug_printf("cap_move: CANT MOVE TYPE %i yet\n", moving.kernel.type);
 		release_lock(&system.p_lock);
 		return none;
 	}
-	if(moving.kernel.type == ipc_cap_t && ipc_object_has_caps(moving.info.ico, ipc_object_end(moving.info.ico, running_proc(), cap_donate))){
+	if(moving.kernel.type == far_process_cap_t && is_asking(moving.info.ico)){
+		debug_printf("cap_move: IT'S BEING USED\n");
+		release_lock(&system.p_lock);
+		return none;
+	}
+	if(is_end && ipc_object_has_caps(moving.info.ico, ipc_object_end(moving.info.ico, running_proc(), cap_donate))){
 		// they're ours, so whoever gets it couldn't use them
 		debug_printf("cap_move: RECEIVE THE CAPS WAITING FOR IT first\n");
 		release_lock(&system.p_lock);
@@ -367,7 +380,7 @@ cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 	}
 	cap_id new_id = new->id;
 	new->info = moving.info;
-	if(moving.kernel.type == ipc_cap_t){
+	if(is_end){
 		// it's still the same end, with what's waiting for it
 		ipc_cap_object_t *ico = moving.info.ico;
 		while(grab_lock(&ico->lock)) ;
@@ -402,18 +415,54 @@ cap_id cap_give_end(ipc_cap_object_t *ico, int side, process_t *p, enum cap_type
 	return c->id;
 }
 
+cap_id cap_give_process(ipc_cap_object_t *ico, int side, process_t *p){
+	if(!ico->control){
+		return cap_give_end(ico, side, p, far_process_cap_t);
+	}
+	// (the process is here)
+	cap_id id = { 0 };
+	cap_t *c = cap_create_p(p, process_cap_t);
+	if(c != NULL){
+		id = c->id;
+		c->info.process = ico->proc[0];
+		process_use(c->info.process);
+	}
+	cap_end_control(ico);
+	return id;
+}
+
+// A cap for a process here is going to another machine, which gets the end of a new connection to it
+static bool send_process(process_t *p, net_id machine, net_end_t *moved){
+	ipc_cap_object_t *ico = ipc_object_create((cap_id[2]){ { 0 }, { 0 } }, (process_t *[2]){ NULL, NULL });
+	if(ico == NULL || cap_give_end(ico, 0, p, control_cap_t).id == 0){
+		return false;
+	}
+	process_use(p); // (for that)
+	ico->process = ico->control = true;
+	if(!net_send_end(ico, 1, machine, moved)){
+		cap_end_control(ico);
+		return false;
+	}
+	return true;
+}
+
 bool cap_send_end(cap_id cap, net_id machine, net_end_t *moved){
 	process_t *p = running_proc();
 	bool sent = false;
 	while(grab_lock(&system.p_lock)) ;
 	*moved = (net_end_t){ .from = { 0 } };
-	if(!cap_check(cap, ipc_cap_t)){
-		debug_printf("CAP: can't send cap 0x%x to another machine\n", cap.id); // TODO: processes
+	cap_t *c = &p->caps->table[cap.split.index];
+	if(cap_check(cap, process_cap_t) && c->kernel.type == process_cap_t){
+		sent = send_process(c->info.process, machine, moved);
+		if(sent){
+			cap_delete(p, cap);
+		}
+	}else if(!cap_check(cap, ipc_cap_t) && !cap_check(cap, far_process_cap_t)){
+		debug_printf("CAP: can't send cap 0x%x to another machine\n", cap.id);
 	}else{
-		cap_t *c = &p->caps->table[cap.split.index];
 		ipc_cap_object_t *ico = c->info.ico;
 		const int side = ipc_object_end(ico, p, cap);
-		if(ico == system.net || ipc_object_has_caps(ico, side)){ // (see cap_move)
+		if(ico == system.net || ipc_object_has_caps(ico, side) || is_asking(ico)){ // (see cap_move)
 			debug_printf("CAP: can't send cap 0x%x yet\n", cap.id);
 		}else if(net_send_end(ico, side, machine, moved)){
 			c->info.ico = NULL; // (it's theirs now)

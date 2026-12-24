@@ -58,6 +58,10 @@ void process_kill( process_t *p ){
 }
 
 bool process_destroy( cap_id cap ){
+	if(cap_far_process(cap) != NULL){
+		net_process_kill(cap);
+		return true;
+	}
 	process_kill(running_proc()->caps->table[cap.split.index].info.process);
 	return true;
 }

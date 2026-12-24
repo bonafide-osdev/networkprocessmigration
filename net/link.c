@@ -90,6 +90,7 @@ bool net_send_end(ipc_cap_object_t *ico, int side, net_id machine, net_end_t *mo
 		return false;
 	}
 	moved->from = c->id;
+	moved->process = ico->process;
 	if(ico->link[!side].machine == machine){
 		moved->other = ico->cap[!side];
 	}
@@ -186,18 +187,28 @@ static ipc_cap_object_t *take_end(net_id machine, const net_end_t *ends, size_t 
 	if(ico == NULL){
 		refuse_end(machine, e->from);
 	}else{
+		ico->process = e->process;
 		send_about(ico, 1, (net_frame_t){ .type = net_frame_link }, NULL, NULL);
 	}
 	return ico;
 }
 
+// An end that's on another machine is gone
+static void close_link(ipc_cap_object_t *ico, int side){
+	if(ico->control){
+		cap_end_control(ico);
+	}else{
+		ipc_mesgs_free(ipc_object_close(ico, side));
+	}
+}
+
 // Put what take_end got in a process, or send it on to where that is. (0: it couldn't be)
 static cap_id put_end(ipc_cap_object_t *ico, int side, process_t *p, net_id machine, net_end_t *moved){
 	if(p != NULL){
-		return cap_give_end(ico, side, p, ipc_cap_t);
+		return ico->process ? cap_give_process(ico, side, p) : cap_give_end(ico, side, p, ipc_cap_t);
 	}
 	if(!net_send_end(ico, side, machine, moved)){
-		ipc_mesgs_free(ipc_object_close(ico, side));
+		close_link(ico, side);
 	}
 	return moved->from;
 }
@@ -272,15 +283,6 @@ static void recv_create(net_id machine, ipc_cap_object_t *ico, int to, const net
 	}
 }
 
-// An end that's on another machine is gone
-static void close_link(ipc_cap_object_t *ico, int side){
-	if(ico->control){
-		cap_end_control(ico);
-	}else{
-		ipc_mesgs_free(ipc_object_close(ico, side));
-	}
-}
-
 static bool from_net_program(void){
 	return system.net != NULL && system.net->proc[0] == running_proc();
 }
@@ -319,15 +321,19 @@ bool net_recv(net_id machine, pointer data, size_t size){
 	}else if(f->type == net_frame_made){
 		if(ico->proc[!side] != NULL){
 			ico->made.id = f->info;
-			ico->answers++;
+			ico->answers += ico->process; // (or nobody counted: see create_remote)
 			ipc_wake(ico->proc[!side]);
 		}else{
 			send_about(ico, !side, *f, NULL, NULL);
 		}
+	}else if(ico->process && f->count == 0 && ico->link[!side].machine != BADHOST){
+		send_about(ico, !side, *f, NULL, f + 1); // (we had the cap once: the process isn't here)
 	}else if(f->type == net_frame_map && ico->control){
 		recv_map(ico, f);
 	}else if(f->type == net_frame_start && ico->control){
 		recv_start(ico, f);
+	}else if(f->type == net_frame_kill && ico->control){
+		recv_kill(ico);
 	}else{
 		ok = false;
 	}

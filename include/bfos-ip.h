@@ -25,7 +25,8 @@ typedef struct ipc_cap_object_s {
 	net_link_t link[2]; // where each end is, if it's on another machine
 	cap_id made; // what the other end's cap is there, once it's been made (see cap_create_us)
 	// These are for a process on another machine (see net/process.c)
-	bool control; // end 0 is its control_cap_t, and this is where it is
+	bool process; // that's what this is
+	bool control; // and it's here: end 0 is its control_cap_t
 	struct thread_s *asker; // who's asked for something, and hasn't had the answer
 	u32 asks, answers; // how many times that's happened
 	bool told[2]; // has it been told that the other end's gone ?

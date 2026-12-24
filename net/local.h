@@ -14,7 +14,8 @@ enum net_frame_type {
 	// These are about processes: see process.c
 	net_frame_process, // make a process (info: NET_ARCH). from is a connection for what's done to it
 	net_frame_map, // give it some memory (a net_map_t, and what's in it)
-	net_frame_start // start a thread in it (a net_start_t)
+	net_frame_start, // start a thread in it (a net_start_t)
+	net_frame_kill // end it. (There's no answer to this one)
 };
 
 typedef struct net_frame_s {
@@ -57,3 +58,4 @@ typedef struct net_start_s {
 void recv_process(net_id machine, const net_frame_t *f);
 void recv_map(ipc_cap_object_t *ico, const net_frame_t *f);
 void recv_start(ipc_cap_object_t *ico, const net_frame_t *f);
+void recv_kill(ipc_cap_object_t *ico);

@@ -28,6 +28,7 @@ typedef struct net_end_s {
 	cap_id other; // and the other end, if that's on the machine that this is going to
 	u32 waiting; // are there messages for it, which come next ?
 	u32 done; // how much of the first of them has been received
+	u32 process; // it's a cap for a process
 } net_end_t;
 
 // stuff used by syscalls.c
@@ -64,6 +65,7 @@ void net_send_waiting(const net_end_t *ends, size_t count);
 cap_id net_process_create(net_id machine, bool again); // (0: it can't be done)
 bool net_process_map(cap_id cap, pointer start, pointer lstart, size_t size, bool read_only, bool again);
 bool net_process_start(cap_id cap, pointer start, pointer stack, bool again);
+void net_process_kill(cap_id cap); // (it doesn't wait)
 struct process_s;
 struct thread_s;
 void net_forget_thread(struct process_s *p, struct thread_s *t); // it's gone, so it won't get its answer
