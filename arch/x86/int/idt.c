@@ -105,6 +105,9 @@ void arch_syscall(void){
 	}
 }
 
+// Where the running thread was when its turn started, until something interrupts it
+static pointer turn_start = 0;
+
 // 'stack' is where the task's state was saved, and what it returns is where the
 // one to go to is
 u32 interrupt_handler(u32 stack) {
@@ -116,6 +119,8 @@ u32 interrupt_handler(u32 stack) {
 	bool is_pagefault = (current_int == 0xE);
 	curr_stack = (task_stack_t *)(stack - 4);
 	switch_threads = false;
+	const bool has_run = (running_thread() == NULL || curr_stack->eip != turn_start);
+	turn_start = 0;
 	release_lock(&kstack_lock);
 /*	debug_printf("ENTERED INTERRUPT HANDLER!!!!!!\n");
 */
@@ -125,7 +130,9 @@ u32 interrupt_handler(u32 stack) {
 	
 	if(current_int >= 0x20 && current_int < 0x30){
 		irq_handler(current_int - 0x20);
-		switch_threads = true;
+		// (one that hasn't run yet goes first. When devices share an IRQ, a driver that it isn't for
+		// waits again, and it comes again at once: the driver that it is for has to run to stop it)
+		switch_threads = has_run;
 	} else if(current_int >= 0x40 && current_int < 0x80){
 		arch_syscall();
 	} else switch(current_int){
@@ -157,6 +164,7 @@ u32 interrupt_handler(u32 stack) {
 		fpu_save();
 		task_switch();
 		fpu_restore();
+		turn_start = curr_stack->eip;
 	}
 	while(grab_lock(&kstack_lock)) ;
 	
