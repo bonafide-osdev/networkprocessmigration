@@ -120,12 +120,11 @@ bool cap_check(cap_id cap, int type){
 }
 
 // Put a cap back in its table's free list
-static void cap_delete(cap_table_t *t, cap_id cap){
+static void cap_delete(process_t *p, cap_id cap){
+	cap_table_t *t = p->caps;
 	cap_t *c = &t->table[cap.split.index];
 	if(c->kernel.type == ipc_cap_t && c->info.ico != NULL){
-		ipc_cap_object_t *ico = c->info.ico;
-		int side = (ico->proc[0] != NULL && ico->proc[0]->caps == t && ico->cap[0].id == c->id.id) ? 0 : 1;
-		ipc_mesg_t *im = ipc_object_close(ico, side);
+		ipc_mesg_t *im = ipc_object_close(c->info.ico, ipc_object_end(c->info.ico, p, c->id));
 		if(im != NULL){
 			ipc_mesg_t *last = im;
 			while(last->next != NULL){
@@ -148,14 +147,16 @@ static void cap_delete(cap_table_t *t, cap_id cap){
 
 // Delete a cap, and the caps in the messages that were waiting for it: nobody
 // will know their ids now. (Each one can add more messages)
-static void delete_caps(cap_table_t *t, cap_id cap){
-	cap_delete(t, cap);
+static void delete_caps(process_t *p, cap_id cap){
+	cap_table_t *t = p->caps;
+	cap_delete(p, cap);
+	ipc_wake(p); // (a thread could be waiting for it)
 	while(t->dropped != NULL){
 		ipc_mesg_t *im = t->dropped;
 		t->dropped = im->next;
 		for(size_t i = im->cdone; i < im->clen; i++){
 			if(cap_in_table(t, im->caps[i])){
-				cap_delete(t, im->caps[i]);
+				cap_delete(p, im->caps[i]);
 			}
 		}
 		virt_free((pointer)im);
@@ -211,7 +212,7 @@ bool cap_create_us( cap_id cap , pointer caps , enum cap_type type ){
 	for(int i = 0; i < made; i++){
 		cap_t *c = &proc[i]->caps->table[ids[i].split.index];
 		if(!passed){
-			cap_delete(proc[i]->caps, ids[i]);
+			cap_delete(proc[i], ids[i]);
 		}else if(type == ipc_cap_t){
 			c->info.ico = ico;
 		}else{
@@ -261,16 +262,19 @@ cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 		ico->cap[side] = new_id;
 		release_lock(&ico->lock);
 		running_proc()->caps->table[cap_donate.split.index].info.ico = NULL;
+		// whoever's waiting for it can't get anything now, and there can be messages for 'to'
+		ipc_wake(running_proc());
+		ipc_wake(to);
 	}
-	cap_delete(running_proc()->caps, cap_donate);
+	cap_delete(running_proc(), cap_donate);
 	release_lock(&system.p_lock);
 	return new_id;
 }
 
-// (an IPC cap's other end isn't told: what it sends is refused)
+// (an IPC cap's other end is told, once it's received what we sent: see ipc_recv)
 bool cap_destroy( cap_id cap ){
 	while(grab_lock(&system.p_lock)) ;
-	delete_caps(running_proc()->caps, cap);
+	delete_caps(running_proc(), cap);
 	release_lock(&system.p_lock);
 	return true;
 }
@@ -281,7 +285,7 @@ void cap_delete_thread(process_t *p, thread_t *t){
 		cap_t *c = &p->caps->table[i];
 		if(c->kernel.type == thread_cap_t && c->info.thread == t){
 			atomic_sub(&c->k_ref_count, 1);
-			cap_delete(p->caps, c->id);
+			cap_delete(p, c->id);
 		}
 	}
 }

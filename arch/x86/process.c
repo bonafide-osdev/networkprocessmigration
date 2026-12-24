@@ -44,6 +44,7 @@ process_t *arch_process_create(bool kernel){
 	process_at(slot)->kernel = kernel;
 	process_at(slot)->page_directory = paging_create_dir();
 	process_at(slot)->lock = initial_lock;
+	process_at(slot)->ipc_queue.first = process_at(slot)->ipc_queue.last = NULL;
 	process_at(slot)->vmc_page = phys_alloc();
 	{ // setup the virtual memory for vus_alloc([size]) to work
 		u32 *temp = virt_valloc(4096);
@@ -84,6 +85,7 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_
 	t->empty = false;
 	t->paused = false;
 	t->parked = false;
+	t->again = false;
 	t->queue = NULL;
 	t->next = t->prev = NULL;
 	t->process = p;

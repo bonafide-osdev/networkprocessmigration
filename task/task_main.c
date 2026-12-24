@@ -54,10 +54,15 @@ void task_switch(void){
 	if(t != NULL && t->queue == NULL && !t->parked){
 		enqueue_thread(t);
 	}
-	running_thread() = find_runnable();
-	if(running_thread() != NULL){
+	do{
+		running_thread() = find_runnable();
+		if(running_thread() == NULL){
+			arch_idle();
+			return;
+		}
 		thread_load(running_thread());
-	}else{
-		arch_idle();
-	}
+		if(running_thread()->again){
+			arch_syscall();
+		}
+	}while(running_thread()->again); // (it's still waiting, so on to the next one)
 }

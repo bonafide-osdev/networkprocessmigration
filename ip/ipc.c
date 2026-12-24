@@ -6,6 +6,12 @@
 #include "bfos-all.h"
 #include "local.h"
 
+// Everything that's sent has the next number, so that whoever waits for any message gets
+// the oldest. What someone's told before they talk to you is always before what they say
+static u32 next_order(void){
+	return __atomic_add_fetch(&system.ipc_order, 1, __ATOMIC_RELAXED);
+}
+
 ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
 	ipc_cap_object_t *ico = virt_malloc(sizeof(ipc_cap_object_t));
 	if(ico == NULL){
@@ -17,10 +23,14 @@ ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
 		ico->mesgs[i] = NULL; // nothing yet
 		ico->waiting[i] = 0;
 		ico->proc[i] = proc[i];
-		ico->thread[i] = NULL;
 		ico->cap[i] = caps[i];
+		ico->told[i] = false;
 	}
 	return ico;
+}
+
+void ipc_wake( process_t *p ){
+	wake_threads(&p->ipc_queue);
 }
 
 int ipc_object_end( ipc_cap_object_t *ico , process_t *p , cap_id cap ){
@@ -56,11 +66,13 @@ ipc_mesg_t *ipc_object_close( ipc_cap_object_t *ico , int side ){
 	ico->mesgs[side] = NULL;
 	ico->waiting[side] = 0;
 	ico->proc[side] = NULL;
-	ico->thread[side] = NULL;
-	bool gone = (ico->proc[!side] == NULL); // (then nothing is waiting for that end either)
+	ico->gone_order = next_order();
+	process_t *other = ico->proc[!side]; // (if it's gone, nothing is waiting for that end either)
 	release_lock(&ico->lock);
-	if(gone){
+	if(other == NULL){
 		virt_free((pointer)ico);
+	}else{
+		ipc_wake(other);
 	}
 	return waiting;
 }
@@ -144,15 +156,21 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 		while(*last != NULL){
 			last = &(*last)->next;
 		}
-		static u32 order = 0;
-		im->order = __atomic_add_fetch(&order, 1, __ATOMIC_RELAXED);
+		im->order = next_order();
 		*last = im;
 		ico->waiting[!me] += mesg_size(size, transfer_max);
+		ipc_wake(ico->proc[!me]);
 	}else{
 		virt_free((pointer)im);
 	}
 	release_lock(&ico->lock);
 	return ret;
+}
+
+// Is there something to receive at this end ? The last thing is that the other's gone,
+// which whoever waits for any message is told once
+static bool has_news(const ipc_cap_object_t *ico, int me){
+	return ico->mesgs[me] != NULL || (ico->proc[!me] == NULL && !ico->told[me]);
 }
 
 // The one of our caps that has the oldest thing to receive, or 0
@@ -168,10 +186,13 @@ static cap_id ipc_find_data(void){
 		}
 		ipc_cap_object_t *ico = c->info.ico;
 		while(grab_lock(&ico->lock)) ; // (another thread could be receiving it)
-		const ipc_mesg_t *im = ico->mesgs[ipc_object_end(ico, p, c->id)];
-		if(im != NULL && (found.id == 0 || (int)(im->order - oldest) < 0)){ // (they can go around)
-			found = c->id;
-			oldest = im->order;
+		int me = ipc_object_end(ico, p, c->id);
+		if(has_news(ico, me)){
+			u32 order = (ico->mesgs[me] != NULL) ? ico->mesgs[me]->order : ico->gone_order;
+			if(found.id == 0 || (int)(order - oldest) < 0){ // (they can go around)
+				found = c->id;
+				oldest = order;
+			}
 		}
 		release_lock(&ico->lock);
 	}
@@ -182,9 +203,9 @@ static cap_id ipc_find_data(void){
 // Receives (what's left of) one message. If there's no room for all of its data,
 // the rest is for the next time. Once all of that is received the message is
 // gone, and so are any caps that there was no room for. The end of 'transfer' is
-// filled with 0s
+// filled with 0s. If there isn't one (and there still can be), and block is set, the
+// thread waits
 size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool block ){
-	// (we are meant to wait here if block is set and there is nothing yet)
 	size_t len = 0, clen = 0;
 	int me;
 	bool found = false;
@@ -193,8 +214,12 @@ size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , 
 	if(cap.id == 0){ // lets look for ANY data we can recv
 		cap = ipc_find_data();
 	}
+	bool can_wait = (c->id == 0); // (another end could still appear)
 	ipc_cap_object_t *ico = ipc_grab_object(cap, &me);
 	if(ico != NULL){
+		if(ico->proc[!me] != NULL){
+			can_wait = true;
+		}
 		ipc_mesg_t *im = ico->mesgs[me];
 		if(im != NULL){
 			found = true;
@@ -209,6 +234,9 @@ size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , 
 				ico->waiting[me] -= mesg_size(im->len, im->clen);
 				finished = im;
 			}
+		}else if(c->id == 0){ // it's from this cap, but there's no message: the other end's gone
+			ico->told[me] = true;
+			found = true;
 		}
 		release_lock(&ico->lock);
 	}
@@ -225,15 +253,17 @@ size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , 
 	}
 	if(found){
 		*c = cap;
-	}else{
-		switch_threads = true; // let someone else run, who might send something
+	}else if(block && can_wait){
+		running_thread()->again = true;
+		wait_on(&running_proc()->ipc_queue);
 	}
 	return len;
 }
 
-// Send a message, and get the answer in its place
-size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max ){
-	if(!ipc_reply(cap, message, size, transfer, transfer_max)){
+// Send a message (unless it's been sent already, and we were waiting for the answer),
+// and get the answer in its place
+size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool sent ){
+	if(!sent && !ipc_reply(cap, message, size, transfer, transfer_max)){
 		return 0;
 	}
 	return ipc_recv(&cap, message, size, transfer, transfer_max, true);

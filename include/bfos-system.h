@@ -13,6 +13,7 @@ typedef struct {
 	process_t **process; // process list
 	lock p_lock; // lock for the process list
 	u32 process_count; // how many processes
+	u32 ipc_order; // the last message's (see next_order)
 	cap_table_t *rcaps; // all the remote caps
 	u16 cpu_count; // how many cpus this system has
 	arch_cpu_t *cpu; // array of cpu structs

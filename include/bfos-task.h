@@ -14,6 +14,7 @@ typedef struct thread_s {
 	bool empty;
 	bool paused;
 	bool parked; // it would be running, if it wasn't paused
+	bool again; // it's waiting in a system call, which is done again once it's awake
 	struct process_s * process; // what process i belong to
 
 	// Context information
@@ -56,6 +57,7 @@ typedef struct process_s {
 	bool kernel; // is it kernel-level(true) or user-level(false) 
 	lock lock; // lock to prevent conflicting changes
 	cap_table_t *caps;
+	thread_queue_t ipc_queue; // my threads that are waiting for a message
 } process_t;
 
 // stuff used by syscalls.c

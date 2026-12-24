@@ -18,3 +18,4 @@ bool init_int(void);
 bool init_int_mm(void);
 void set_kernel_irq(u8 irq, kernel_irq_handler proc);
 void set_irq(u8 irq, struct thread_s *t);
+void arch_syscall(void); // do the one that the running thread's registers say

@@ -81,6 +81,14 @@ void do_print(void){
 	}
 }
 
+void arch_syscall(void){
+	pointer ret = syscall_do(curr_stack->interrupt - 0x40, curr_stack->eax, curr_stack->esi, curr_stack->ecx, curr_stack->edx, curr_stack->edi);
+	// (it can end itself, or need the registers for when it does this again)
+	if(running_thread() != NULL && !running_thread()->again){
+		curr_stack->eax = ret;
+	}
+}
+
 // 'stack' is where the task's state was saved, and what it returns is where the
 // one to go to is
 u32 interrupt_handler(u32 stack) {
@@ -103,10 +111,7 @@ u32 interrupt_handler(u32 stack) {
 		irq_handler(current_int - 0x20);
 		switch_threads = true;
 	} else if(current_int >= 0x40 && current_int < 0x80){
-		pointer ret = syscall_do(current_int - 0x40, curr_stack->eax, curr_stack->esi, curr_stack->ecx, curr_stack->edx, curr_stack->edi);
-		if(running_thread() != NULL){ // (it can end itself)
-			curr_stack->eax = ret;
-		}
+		arch_syscall();
 	} else switch(current_int){
 		case 0x6:
 		case 0xD:

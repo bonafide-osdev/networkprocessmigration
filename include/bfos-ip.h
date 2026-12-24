@@ -9,7 +9,7 @@ typedef struct ipc_mesg_s {
 	size_t clen; // how many caps (if any) are included ?
 	size_t done, cdone; // how much of them has been received
 	struct ipc_mesg_s *next; // next mesg (if any)
-	u32 order; // when it was sent: whoever waits for any message gets the oldest
+	u32 order; // when it was sent (see next_order)
 	cap_id *caps; // list of caps, whose ids are the receiver's already (after the data)
 	u8 data[];
 } ipc_mesg_t;
@@ -21,8 +21,9 @@ typedef struct ipc_cap_object_s {
 	ipc_mesg_t *mesgs[2]; // one message queue for each end
 	size_t waiting[2]; // how much memory each queue uses
 	struct process_s *proc[2]; // which 2 processes use this object
-	struct thread_s *thread[2]; // which threads are waiting for this object
 	cap_id cap[2]; // what the capid's are in each process
+	bool told[2]; // has it been told that the other end's gone ?
+	u32 gone_order; // when an end went
 	lock lock; // (grab system.p_lock first, so that it isn't freed meanwhile)
 } ipc_cap_object_t;
 
@@ -38,9 +39,11 @@ typedef struct ipmm_cap_object_s {
 
 // stuff used by syscalls.c
 // (the caps in 'transfer', if any, go with the message: see libos's syscalls.c)
+// The last two can have to wait for a message: then the thread's 'again' is set, and
+// the system call is done again when there's something new (see syscall_do)
 bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max );
 size_t ipc_recv( cap_id *cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool block );
-size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max );
+size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool sent );
 
 cap_id ipmm_create( cap_id cap , size_t size );
 bool ipmm_details( cap_id cap , pointer address , pointer size , pointer endian );
@@ -51,6 +54,9 @@ bool ip_init(void);
 // (these are NULL if there's no memory for one)
 ipc_cap_object_t *ipc_object_create( cap_id caps[2] , struct process_s *proc[2] );
 ipmm_cap_object_t *ipmm_object_create( cap_id caps[2] , struct process_s *proc[2] );
+// There's something new for this process's threads that are waiting in ipc_recv
+// (a message, or that an end is gone): they look again
+void ipc_wake( struct process_s *p );
 // Which end of it a process's cap is, or -1
 int ipc_object_end( ipc_cap_object_t *ico , struct process_s *p , cap_id cap );
 // Are there caps in the messages waiting for this end ?

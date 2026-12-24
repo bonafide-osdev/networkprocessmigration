@@ -16,7 +16,11 @@ static bool check_caps(pointer address, pointer count){
 	return count == 0 || (count <= IPC_SIZE / sizeof(cap_id) && check_addr(address, count * sizeof(cap_id)));
 }
 
+// A thread that has to wait for a message does the same system call again once it's awake,
+// with the same registers. ('again' says so: that's all that there is to remember)
 pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, pointer e){
+	bool again = running_thread()->again;
+	running_thread()->again = false;
 	switch(id){
 		case 0: // balloc ( size )
 			return vus_alloc(a);
@@ -98,7 +102,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			break;
 		case 11: // ipc_send ( cap , message , size , transfer , transfer_max );
 			if( check_addr(b , c) && check_caps(d , e) && check_cap(a , ipc_cap_t) ){
-				return ipc_send( (cap_id){ a } , b , c , (cap_id *)d , e );
+				return ipc_send( (cap_id){ a } , b , c , (cap_id *)d , e , again );
 			} else {
 				return false;
 			}
