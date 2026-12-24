@@ -27,8 +27,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			break;
 		case 1: // bunalloc ( address , size )
 			if( check_addr(a , b) ){
-				vus_free(a , b);
-				return true;
+				return vus_free(a , b);
 			} else {
 				return false;
 			}

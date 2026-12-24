@@ -97,14 +97,14 @@ void entry(void){
 			debug_printf("\tBSS end = %x\n", image[4]);
 			debug_printf("\tEntry point = %x\n", image[5]);
 			/* Allocate t/d */
-			if(vus_falloc(image[1], image[2]-image[1]) == false) {
+			if(vus_falloc(p, image[1], image[2]-image[1]) == false) {
 				debug_printf("Failed to vus_falloc mem for td\n");
 				goto hlt;
 			}
 			/* Copy over */
 			memcpy((void *)image[1], image, image[2]-image[1]);
 			/* Allocate the BSS (new pages are always clear) */
-			if(vus_falloc(image[3], image[4]-image[3]) == false) {
+			if(vus_falloc(p, image[3], image[4]-image[3]) == false) {
 				debug_printf("Failed to vus_falloc mem for BSS\n");
 				goto hlt;
 			}

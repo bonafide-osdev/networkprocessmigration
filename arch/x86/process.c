@@ -26,8 +26,8 @@ static void free_process(process_t *p){
 	if(p->page_directory != 0){
 		paging_free_dir(p->page_directory);
 	}
-	if(p->vmc_page != 0){
-		phys_free(p->vmc_page);
+	if(p->vmc_map != NULL){
+		virt_free((pointer)p->vmc_map);
 	}
 	virt_free((pointer)p);
 }
@@ -45,25 +45,11 @@ process_t *arch_process_create(bool kernel){
 	p->lock = initial_lock;
 	p->caps = cap_create_table(); // setup a cap_table (a page of them)
 	p->page_directory = paging_create_dir();
-	p->vmc_page = phys_alloc();
-	u32 *temp = virt_valloc(PAGE_SIZE);
-	if(p->caps == NULL || p->page_directory == 0 || p->vmc_page == 0 || temp == NULL){
-		if(temp != NULL){
-			virt_free((pointer)temp);
-		}
+	p->vmc_lock = initial_lock;
+	if(!vus_create_map(p) || p->caps == NULL || p->page_directory == 0){
 		free_process(p);
 		return NULL;
 	}
-	// setup the virtual memory for vus_alloc([size]) to work
-	paging_map((pointer)temp, p->vmc_page, WRITABLE | PRESENT);
-	for(i = 0;i < 32;i++){
-		temp[i] = 0xFFFFFFFF;
-	}
-	for(; i < 1024; i++){
-		temp[i] = 0;
-	}
-	temp[1021] = 0xFFFFFFFF;
-	virt_free((pointer)temp);
 
 	// make room for it in the list
 	while(grab_lock(&system.p_lock)) ;

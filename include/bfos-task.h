@@ -54,7 +54,8 @@ typedef struct process_s {
 	thread_t **thread; // my threads
 	size_t pages; // Amount of virtual memory used by this process
 	size_t ptab; // The number of page tables used
-	pointer vmc_page; // page which contains the virtual memory usage map
+	u32 *vmc_map; // which pages of my virtual memory are in use (see mm/user.c)
+	lock vmc_lock;
 	int page_faults;
 	bool kernel; // is it kernel-level(true) or user-level(false) 
 	lock lock; // lock to prevent conflicting changes

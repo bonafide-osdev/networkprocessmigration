@@ -274,7 +274,7 @@ static bool user_page_in(pointer addr, u32 error){
 	}
 	mapped = mapped && paging_map(addr, page, USER_MODE | WRITABLE | PRESENT);
 	if(mapped && !copies){
-		vus_falloc(addr, PAGE_SIZE); // (it might not have been allocated)
+		vus_falloc(running_proc(), addr, PAGE_SIZE); // (it might not have been allocated)
 		__memset((void *)addr, 0, PAGE_SIZE);
 	}
 	if(copy != NULL){

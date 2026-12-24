@@ -7,7 +7,7 @@
 // (all of it has to be in the program's part of memory)
 bool check_addr(pointer address, size_t size);
 pointer vus_alloc(size_t size);
-void vus_free(pointer address, size_t size);
+bool vus_free(pointer address, size_t size); // false: it isn't all allocated
 // Get a range of physical memory that nothing else has, and where it's mapped (or 0)
 pointer paging_grab_range(pointer paddress, size_t size);
 // Map a range of virtual memory in a second place
@@ -35,7 +35,10 @@ void *virt_malloc(size_t size);
 void *virt_valloc(size_t size);
 void *virt_realloc(pointer address, size_t size);
 void virt_free(pointer address);
-bool vus_falloc(pointer start, size_t size);
+struct process_s;
+bool vus_create_map(struct process_s *p); // for a new process
+// Say that a process is using this memory. false: some of it was in use already
+bool vus_falloc(struct process_s *p, pointer start, size_t size);
 
 // Set up paging (before there's any memory to allocate, then once there is)
 bool paging_init(void);
