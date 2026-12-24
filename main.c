@@ -77,6 +77,7 @@ void entry(void){
 		if(p == NULL){
 			debug_printf("EROR\n");
 		}
+		set_description(p, "loader");
 		running_thread() = arch_thread_create(p, 0, 0, false)->info.thread;
 		if(running_thread() == NULL){
 			debug_printf("ERROR\n");

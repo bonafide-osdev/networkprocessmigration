@@ -45,6 +45,8 @@ enum proc_priority {
 	finished_yesterday, finished_now, finished_soon, finished_later, finished_next_week, finished_next_year, finished_never
 };
 
+#define PROCESS_DESCRIPTION_LENGTH 16
+
 typedef struct process_s {
 	enum proc_priority priority; // my priority
 	pointer page_directory; // where my page directory at ? (physical location)
@@ -58,6 +60,7 @@ typedef struct process_s {
 	lock lock; // lock to prevent conflicting changes
 	cap_table_t *caps;
 	struct io_range_s *ports; // which I/O ports it has
+	char description[PROCESS_DESCRIPTION_LENGTH + 1]; // what i am, for debugging
 	thread_queue_t ipc_queue; // my threads that are waiting for a message
 } process_t;
 
@@ -70,6 +73,7 @@ void thread_delete_self(void);
 bool thread_delete( cap_id cap );
 bool yield(void);
 
+void set_description( process_t *p , const char *description ); // (only its first 16 chars)
 cap_id process_create( bool force_local , pointer machine_type , size_t mt_size );
 bool process_map( cap_id cap , pointer start , pointer lstart , size_t size );
 bool process_thread_create( cap_id cap , pointer start , pointer stack );

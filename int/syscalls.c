@@ -197,8 +197,14 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 				return false;
 			}
 			break;
-		case 30: // set_description( 16 chars of it );
-			return true; // (it's for debugging, and nothing prints it here)
+		case 30:; // set_description( 16 chars of it );
+			union {
+				u32 regs[4];
+				char str[17];
+			} description = { .regs = { a, b, c, d } };
+			description.str[16] = '\0';
+			set_description( running_proc() , description.str );
+			return true;
 			break;
 		case 31: // set_thread_data( data );
 			running_thread()->data = a;

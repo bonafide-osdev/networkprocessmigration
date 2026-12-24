@@ -73,12 +73,27 @@ void do_print(void){
 		}
 		debug_printf("\n");
 	}
-	if(curr_stack->eip < KERNEL_END){
+	if(!(curr_stack->cs & 3)){ // it was the kernel
 		size_t offset;
 		const char *name = ksyms_getsym(curr_stack->eip, &offset);
 		debug_printf("0x%x <%s+0x%x>, called by:\n", curr_stack->eip, name, (pointer)offset);
 		debug_backtrace(curr_stack->ebp);
 	}
+}
+
+void program_fault(void){
+	bool program = (curr_stack->cs & 3) && running_thread() != NULL;
+	if(program){
+		debug_printf("'%s' has crashed (interrupt 0x%x)\n", running_proc()->description, curr_stack->interrupt);
+	}else{
+		debug_printf("DIDNT UNDERSTAND 0x%x\n", curr_stack->interrupt);
+	}
+	do_print();
+	stop();
+	if(!program){
+		fail();
+	}
+	thread_delete_self();
 }
 
 void arch_syscall(void){
@@ -113,20 +128,15 @@ u32 interrupt_handler(u32 stack) {
 	} else if(current_int >= 0x40 && current_int < 0x80){
 		arch_syscall();
 	} else switch(current_int){
-		case 0x6:
-		case 0xD:
-			do_print();
-			fail();
-			break;
 		case 0xE:
 			pagefault_handler();
 			break;
 		case 0x7:
-			if(!(curr_stack->cs & 3)){ // (the kernel doesn't use it)
-				do_print();
-				fail();
+			if(curr_stack->cs & 3){
+				fpu_use();
+			}else{ // (the kernel doesn't use it)
+				program_fault();
 			}
-			fpu_use();
 			break;
 		case 0x10:
 		case 0x13:
@@ -139,9 +149,7 @@ u32 interrupt_handler(u32 stack) {
 		case APIC_SPURIOUS_INT: // (an IRQ that was turned off just as it came)
 			break;
 		default:
-			debug_printf("DIDNT UNDERSTAND 0x%x\n",current_int);
-			do_print();
-			stop();
+			program_fault();
 			break;
 	}
 	if(switch_threads){

@@ -6,6 +6,14 @@
 #include "bfos-all.h"
 #include "local.h"
 
+void set_description( process_t *p , const char *description ){
+	size_t i;
+	for(i = 0; i < PROCESS_DESCRIPTION_LENGTH && description[i] != '\0'; i++){
+		p->description[i] = description[i];
+	}
+	p->description[i] = '\0';
+}
+
 cap_id process_create( bool force_local , pointer machine_type , size_t mt_size ){
 	// first we need to determine if there is someone else who will take this process
 	net_id bhost = BADHOST;

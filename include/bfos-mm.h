@@ -40,9 +40,10 @@ bool vus_falloc(pointer start, size_t size);
 bool paging_init(void);
 bool paging_init_mm(void);
 bool init_ap_paging(void);
-// Map a page of physical memory at a virtual address
+// Map a page of physical memory at a virtual address. false: there's no memory for that
 bool paging_map(pointer virt, pointer phys, pointer mode);
 void paging_unmap(pointer virt);
+bool paging_mapped(pointer virt); // is there a page there ?
 // The physical address of a page (0 when nothing's mapped there)
 pointer paging_phys_addr(pointer virt);
 void paging_change_flags(pointer virt, u16 mode);

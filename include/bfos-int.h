@@ -18,4 +18,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 bool init_int(void);
 bool init_int_mm(void);
 void set_kernel_irq(u8 irq, kernel_irq_handler proc);
+// The program that's running has done something that it can't. Only the thread that did
+// it ends (so the program does, if it hasn't got any others). If it was the kernel, it stops
+void program_fault(void);
 void arch_syscall(void); // do the one that the running thread's registers say

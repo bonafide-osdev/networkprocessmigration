@@ -72,13 +72,18 @@ bool __attribute__((section("init"))) paging_init_mm(void){
 	return true;
 }
 
-// Make sure there's a page table there (mode: is it a program's ?)
-static void touch_page_table(u32 idx_dir, u16 mode)
+// Make sure there's a page table there (mode: is it a program's ?). false: there's no memory
+static bool touch_page_table(u32 idx_dir, u16 mode)
 {
 	if(!(*(page_table_address(idx_dir)) & PRESENT)){
-		*(page_table_address(idx_dir)) = phys_alloc() | (mode & USER_MODE) | WRITABLE | PRESENT;
+		pointer table = phys_alloc();
+		if(table == 0){
+			return false;
+		}
+		*(page_table_address(idx_dir)) = table | (mode & USER_MODE) | WRITABLE | PRESENT;
 		__memset((void *)page_address(idx_dir,0),0,PAGE_SIZE); // (nothing's in it)
 	}
+	return true;
 }
 
 bool paging_map(pointer virt, pointer phys, pointer mode){
@@ -97,7 +102,12 @@ bool paging_map(pointer virt, pointer phys, pointer mode){
 	if(!(mode & PRESENT)){
 		debug_printf("mapping %x <= %x without setting PRESENT bit!!!!!\n",virt,phys);
 	}
-	touch_page_table(idx_dir, mode);
+	if(!touch_page_table(idx_dir, mode)){
+		if(change){
+			write_cr3(cr3);
+		}
+		return false;
+	}
 	pointer old = *(page_address(idx_dir,idx_table));
 	*(page_address(idx_dir,idx_table)) = phys | mode; // map in the new page
 	resetpg(virt); // update the cache (probably should tell other processors about this too ....)
@@ -112,13 +122,17 @@ bool paging_map(pointer virt, pointer phys, pointer mode){
 	return true;
 }
 
-pointer paging_phys_addr(pointer virt){
+bool paging_mapped(pointer virt){
 	u32 idx_dir = virt / 0x400000;
 	u32 idx_table = (virt % 0x400000) / PAGE_SIZE;
-	if((*(page_table_address(idx_dir)) & PRESENT) && (*(page_address(idx_dir,idx_table)) & PRESENT)){
-		return *(page_address(idx_dir,idx_table)) & PAGE_MASK;
+	return (*(page_table_address(idx_dir)) & PRESENT) && (*(page_address(idx_dir,idx_table)) & PRESENT);
+}
+
+pointer paging_phys_addr(pointer virt){
+	if(!paging_mapped(virt)){
+		return 0;
 	}
-	return 0;
+	return *(page_address(virt / 0x400000, (virt % 0x400000) / PAGE_SIZE)) & PAGE_MASK;
 }
 
 void paging_change_flags(pointer virt, u16 mode){
@@ -202,50 +216,67 @@ bool paging_copy_range(pointer vto, pointer vfrom, size_t size){
 	return true;
 }
 
+#define PF_WRITE 2 // (these are in its error code)
+#define PF_USER 4
+
+// Give the running process a page of its own: the first it's had there, or a copy of
+// one that it can't write to (part of a module, or shared with another process)
+static bool user_page_in(pointer addr, u32 error){
+	if(running_thread() == NULL){
+		return false;
+	}
+	bool copies = paging_mapped(addr);
+	if(copies && !(error & PF_WRITE)){
+		return false;
+	}
+	pointer *copy = NULL;
+	pointer page = phys_alloc();
+	bool mapped = (page != 0);
+	if(mapped && copies){
+		copy = virt_valloc(PAGE_SIZE);
+		mapped = (copy != NULL) && paging_map((pointer)copy, page, WRITABLE | PRESENT);
+		if(mapped){
+			memcpy(copy, (void *)addr, PAGE_SIZE);
+		}
+	}
+	mapped = mapped && paging_map(addr, page, USER_MODE | WRITABLE | PRESENT);
+	if(mapped && !copies){
+		vus_falloc(addr, PAGE_SIZE); // (it might not have been allocated)
+		__memset((void *)addr, 0, PAGE_SIZE);
+	}
+	if(copy != NULL){
+		virt_free((pointer)copy);
+	}
+	if(page != 0){
+		phys_free(page); // the mapping keeps it now
+	}
+	return mapped;
+}
+
+// The same for the kernel's memory (its heap, and what's known about physical memory)
+static bool kernel_page_in(pointer addr, u32 error){
+	if((error & PF_USER) || addr < system.k_virt_start || addr > KERNEL_END || paging_mapped(addr)){
+		return false;
+	}
+	pointer page = phys_alloc();
+	if(page == 0){
+		return false;
+	}
+	paging_map(addr, page, WRITABLE | PRESENT);
+	// (reference counts start at 0, but the boot loader leaves things in memory)
+	__memset((void *)addr, 0, PAGE_SIZE);
+	phys_free(page); // the mapping keeps it now
+	return true;
+}
+
 void pagefault_handler(void){
 	pointer cr2 = read_cr2();
-
-	// Get the page that the faulting address is on
-	cr2 -= cr2 % PAGE_SIZE;
-
-	if(cr2 == 0){ // someone used a NULL pointer
-		debug_printf("PF @ 0x%x { 0x%x in 0x%p }\n", read_cr2(), curr_stack->eip, (void *)running_thread());
-		do_print();
-		if(!(curr_stack->cs & 3)){ // it was the kernel
-			fail();
-		}
-		debug_printf("ZAPPING THEM\n");
-		thread_delete_self();
-	}else if(cr2 >= system.u_virt_start && cr2 < system.u_virt_stop){
-		// can easily map the page, cause its just user mode r/w
-		//debug_printf("PF: @ 0x%x (0x%x) { %p }\n",cr2,paging_phys_addr(cr2),running_thread());
-		pointer old = paging_phys_addr(cr2), page = phys_alloc();
-		if(old != 0){
-			// written to, but it isn't writable: part of a module (see
-			// module_map). Give the process its own copy
-			pointer *copy = virt_valloc(PAGE_SIZE);
-			paging_map((pointer)copy, page, WRITABLE | PRESENT);
-			memcpy(copy, (void *)cr2, PAGE_SIZE);
-			paging_map(cr2, page, USER_MODE | WRITABLE | PRESENT);
-			virt_free((pointer)copy);
-		}else{
-			vus_falloc(cr2, PAGE_SIZE);
-			paging_map(cr2, page, USER_MODE | WRITABLE | PRESENT);
-			__memset((void *)cr2, 0, PAGE_SIZE);
-		}
-		phys_free(page); // the mapping keeps it now
-	}else{
-		//debug_printf("PF: failed to fix 0x%x (0x%x) in %x:%x (%s) at %x (%x)\n",cr2,paging_phys_addr(cr2), running_pt.pid, running_pt.tid, running_proc()->cap.name,
-//running_thread()->kernel_stack.eip, paging_phys_addr(running_thread()->kernel_stack.eip));
-		//dump_trace(running_thread()->kernel_stack.ebp);
-		if(curr_stack->eip < system.u_virt_start){
-			pointer page = phys_alloc();
-			paging_map(cr2, page, WRITABLE | PRESENT);
-			// (reference counts start at 0, but the boot loader leaves
-			// things in memory)
-			__memset((void *)cr2, 0, PAGE_SIZE);
-			phys_free(page); // the mapping keeps it now
-		}
-		//__asm__ volatile("cli; hlt");
+	pointer addr = cr2 & PAGE_MASK; // the page that the faulting address is on
+	bool users = (cr2 >= system.u_virt_start && cr2 < system.u_virt_stop);
+	if(users ? user_page_in(addr, curr_stack->error) : kernel_page_in(addr, curr_stack->error)){
+		return;
 	}
+	// a NULL pointer, or there's no memory left
+	debug_printf("PF @ 0x%x { 0x%x in 0x%p }\n", cr2, curr_stack->eip, (void *)running_thread());
+	program_fault();
 }
