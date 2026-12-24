@@ -23,6 +23,7 @@ typedef struct ipc_cap_object_s {
 	struct process_s *proc[2]; // which 2 processes use this object
 	cap_id cap[2]; // what the capid's are in each process (or in system.rcaps, for another machine)
 	net_link_t link[2]; // where each end is, if it's on another machine
+	cap_id made; // what the other end's cap is there, once it's been made (see cap_create_us)
 	bool told[2]; // has it been told that the other end's gone ?
 	u32 gone_order; // when an end went
 	lock lock; // (grab system.p_lock first, so that it isn't freed meanwhile)

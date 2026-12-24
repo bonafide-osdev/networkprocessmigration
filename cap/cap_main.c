@@ -220,6 +220,60 @@ static process_t *cap_target(cap_id cap){
 	return NULL;
 }
 
+// The connection of an IPC cap whose other end is on another machine, and which end that is.
+// (NULL: it isn't one)
+static ipc_cap_object_t *remote_target(cap_id cap, int *side){
+	if(!cap_check(cap, ipc_cap_t)){
+		return NULL;
+	}
+	ipc_cap_object_t *ico = running_proc()->caps->table[cap.split.index].info.ico;
+	*side = !ipc_object_end(ico, running_proc(), cap);
+	return (ico->link[*side].machine != BADHOST && ico != system.net) ? ico : NULL;
+}
+
+// Wait for another machine: this thread does the same system call again when there's news
+static bool wait_for_end(void){
+	running_thread()->again = true;
+	wait_on(&running_proc()->ipc_queue);
+	return false;
+}
+
+// The same as cap_create_us, for when the other end is on another machine: its kernel makes
+// that end, and we wait for it to say what it's called (then thread->again is set)
+static bool create_remote(cap_id cap, cap_id *caps){
+	process_t *p = running_proc();
+	thread_t *t = running_thread();
+	const bool again = (t->making.id != 0);
+	if(again && cap_check(t->making, ipc_cap_t)){
+		ipc_cap_object_t *ico = p->caps->table[t->making.split.index].info.ico;
+		if(ico->made.id != 0){
+			caps[0] = t->making;
+			caps[1] = ico->made;
+			ico->told[0] = false;
+			t->making.id = 0;
+			return true;
+		}else if(!ipc_object_gone(ico, 1)){
+			return wait_for_end();
+		}
+		delete_caps(p, t->making);
+	}
+	t->making.id = 0;
+	// (if that end had just gone to a third machine, or come here, it's worth asking again. Once)
+	int side;
+	ipc_cap_object_t *to = remote_target(cap, &side);
+	if(to == NULL || (again && t->making_again)){
+		return false;
+	}
+	t->making_again = again;
+	ipc_cap_object_t *ico = net_new_link(to->link[side].machine, (cap_id){ 0 });
+	if(ico == NULL || (t->making = cap_give_end(ico, 0, p)).id == 0){
+		return false;
+	}
+	ico->told[0] = true; // (if it doesn't work, nobody but us needs to know)
+	net_send_create(to, side, ico, 1);
+	return wait_for_end();
+}
+
 // Make an IPC or IPMM cap for us, and its other end for them. caps is a
 // cap_id[2]: ours, then theirs. (If cap is 0, both ends are for us)
 bool cap_create_us( cap_id cap , pointer caps , enum cap_type type , size_t size ){
@@ -228,6 +282,14 @@ bool cap_create_us( cap_id cap , pointer caps , enum cap_type type , size_t size
 		return false;
 	}
 	while(grab_lock(&system.p_lock)) ;
+	int side;
+	if(type == ipc_cap_t && (running_thread()->making.id != 0 || remote_target(cap, &side) != NULL)){
+		const bool created = create_remote(cap, (cap_id *)caps);
+		if(created || running_thread()->again || !cap_check(cap, any_cap_t) || remote_target(cap, &side) != NULL){
+			release_lock(&system.p_lock);
+			return created;
+		}
+	}
 	process_t *proc[2] = { running_proc(), (cap.id == 0) ? running_proc() : cap_target(cap) };
 	cap_id ids[2];
 	ipc_cap_object_t *ico = NULL;
@@ -368,6 +430,9 @@ void cap_delete_all(process_t *p){
 
 // (only the thread's own process can have caps for it)
 void cap_delete_thread(process_t *p, thread_t *t){
+	if(t->making.id != 0 && cap_in_table(p->caps, t->making)){
+		delete_caps(p, t->making);
+	}
 	for(u32 i = 0; i < p->caps->size; i++){
 		cap_t *c = &p->caps->table[i];
 		if(c->kernel.type == thread_cap_t && c->info.thread == t){

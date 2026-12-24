@@ -31,6 +31,11 @@ typedef struct thread_s {
 	// Its process's cap for it
 	cap_id id;
 
+	// Our end of the connection that it's waiting for another machine to make the other
+	// end of (0: it isn't), and whether it's tried before (see cap_create_us)
+	cap_id making;
+	bool making_again;
+
 	time_t sleep_till;
 
 	// The queue that it's on, and its place there. (NULL: it's running, or parked)

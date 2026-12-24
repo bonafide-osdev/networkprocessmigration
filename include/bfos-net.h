@@ -49,6 +49,9 @@ void net_send_mesg(struct ipc_cap_object_s *ico, int side, struct ipc_mesg_s *im
 // Tell it that we've received the first message that we hadn't
 void net_send_received(struct ipc_cap_object_s *ico, int side);
 void net_send_close(struct ipc_cap_object_s *ico, int side); // that the other end's gone
+// Ask for a new connection to whoever has this end. ico is the new one, and its link is to the
+// same machine
+void net_send_create(struct ipc_cap_object_s *to, int side, struct ipc_cap_object_s *ico, int new_side);
 // A connection that has one end on another machine, and nothing at the other one yet: that's
 // end 0. (NULL: there's no memory)
 struct ipc_cap_object_s *net_new_link(net_id machine, cap_id cid);

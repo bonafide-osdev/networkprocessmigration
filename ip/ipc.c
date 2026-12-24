@@ -18,6 +18,7 @@ ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
 		return NULL;
 	}
 	ico->lock = initial_lock;
+	ico->made.id = 0;
 	for(int i = 0; i < 2; i++){
 		ico->mesgs[i] = NULL; // nothing yet
 		ico->waiting[i] = 0;

@@ -24,7 +24,9 @@ enum net_frame_type {
 	net_frame_mesg = 1, // a message (info: how much of it was received already, somewhere else)
 	net_frame_received, // the first of your messages has been
 	net_frame_close, // the other end's gone
-	net_frame_link // from is what to call this connection
+	net_frame_link, // from is what to call this connection
+	net_frame_create, // make a new connection to whoever this is for (info: what we call it)
+	net_frame_made // that's done (info: which cap they have for it)
 };
 
 typedef struct net_frame_s {
@@ -92,6 +94,10 @@ void net_send_received(ipc_cap_object_t *ico, int side){
 
 void net_send_close(ipc_cap_object_t *ico, int side){
 	send_about(ico, side, (net_frame_t){ .type = net_frame_close }, NULL, NULL);
+}
+
+void net_send_create(ipc_cap_object_t *to, int side, ipc_cap_object_t *ico, int new_side){
+	send_about(to, side, (net_frame_t){ .type = net_frame_create, .info = ico->cap[new_side].id }, NULL, NULL);
 }
 
 // We don't want an end that another machine has sent us
@@ -268,6 +274,29 @@ static bool recv_mesg(net_id machine, ipc_cap_object_t *ico, int to, const net_f
 	return true;
 }
 
+static void recv_create(net_id machine, ipc_cap_object_t *ico, int to, const net_frame_t *f){
+	const net_end_t moved = { .from = { f->info } };
+	int side;
+	net_end_t next;
+	if(ico == NULL || ipc_object_gone(ico, to)){
+		refuse_end(machine, moved.from);
+		return;
+	}
+	ipc_cap_object_t *made = take_end(machine, &moved, 0, &side);
+	if(made == NULL){
+		return;
+	}
+	const cap_id cap = put_end(made, side, ico->proc[to], ico->link[to].machine, &next);
+	if(cap.id == 0){
+		return; // (it's been closed, which the sender hears)
+	}
+	if(ico->proc[to] != NULL){
+		send_about(made, !side, (net_frame_t){ .type = net_frame_made, .info = cap.id }, NULL, NULL);
+	}else{
+		net_send_create(ico, to, made, side);
+	}
+}
+
 static bool from_net_program(void){
 	return system.net != NULL && system.net->proc[0] == running_proc();
 }
@@ -285,6 +314,8 @@ bool net_recv(net_id machine, pointer data, size_t size){
 	ipc_cap_object_t *ico = find_link(machine, f->to, f->from, &side);
 	if(f->type == net_frame_mesg){
 		ok = (f->info < f->size) && recv_mesg(machine, ico, !side, f);
+	}else if(f->type == net_frame_create){
+		recv_create(machine, ico, !side, f);
 	}else if(ico == NULL){
 		// (we've closed it, and it didn't know that yet)
 	}else if(f->type == net_frame_received){
@@ -299,6 +330,13 @@ bool net_recv(net_id machine, pointer data, size_t size){
 		ipc_mesgs_free(ipc_object_close(ico, side));
 	}else if(f->type == net_frame_link){
 		ico->link[side].cid = f->from;
+	}else if(f->type == net_frame_made){
+		if(ico->proc[!side] != NULL){
+			ico->made.id = f->info;
+			ipc_wake(ico->proc[!side]);
+		}else{
+			send_about(ico, !side, *f, NULL, NULL);
+		}
 	}else{
 		ok = false;
 	}
