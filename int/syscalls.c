@@ -230,6 +230,12 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 37: // net_recv( machine , data , size );
 			return check_addr(b , c) && net_recv( a , b , c );
 			break;
+		case 38: // process_destroy( cap );
+			return check_cap(a , process_cap_t) && process_destroy( (cap_id){ a } );
+			break;
+		case 39: // process_exit( );
+			process_kill( running_proc() );
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;

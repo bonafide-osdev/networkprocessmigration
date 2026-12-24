@@ -37,6 +37,31 @@ void process_end( process_t *p ){
 	finish(p);
 }
 
+void process_kill( process_t *p ){
+	process_use(p); // (it can't be deleted until this is done with it)
+	bool ours = false;
+	size_t i = 0;
+	while(i < p->rtc){
+		thread_t *t = p->thread[i];
+		if(t == running_thread()){
+			ours = true;
+			i++;
+		}else{
+			dequeue_thread(t);
+			arch_thread_delete(t); // (which takes it out of the list)
+		}
+	}
+	if(ours){
+		thread_delete_self();
+	}
+	process_unuse(p);
+}
+
+bool process_destroy( cap_id cap ){
+	process_kill(running_proc()->caps->table[cap.split.index].info.process);
+	return true;
+}
+
 void process_collect(void){
 	while(system.finished != NULL){
 		process_t *p = system.finished;

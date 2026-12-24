@@ -96,6 +96,9 @@ void process_use(process_t *p);
 void process_unuse(process_t *p);
 void process_end(process_t *p);
 void process_collect(void);
+// End all of its threads (which can include the one that's running), and so the process
+void process_kill(process_t *p);
+bool process_destroy( cap_id cap );
 
 u32 my_cpu_id(void);
 
