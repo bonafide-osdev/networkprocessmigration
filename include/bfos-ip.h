@@ -9,6 +9,7 @@ typedef struct ipc_mesg_s {
 	size_t clen; // how many caps (if any) are included ?
 	size_t done, cdone; // how much of them has been received
 	struct ipc_mesg_s *next; // next mesg (if any)
+	u32 order; // when it was sent: whoever waits for any message gets the oldest
 	cap_id *caps; // list of caps, whose ids are the receiver's already (after the data)
 	u8 data[];
 } ipc_mesg_t;

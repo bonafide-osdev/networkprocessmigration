@@ -144,6 +144,8 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 		while(*last != NULL){
 			last = &(*last)->next;
 		}
+		static u32 order = 0;
+		im->order = __atomic_add_fetch(&order, 1, __ATOMIC_RELAXED);
 		*last = im;
 		ico->waiting[!me] += mesg_size(size, transfer_max);
 	}else{
@@ -153,16 +155,25 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 	return ret;
 }
 
-// The first of our caps that has something to receive, or 0
+// The one of our caps that has the oldest thing to receive, or 0
 static cap_id ipc_find_data(void){
 	process_t *p = running_proc();
 	cap_id found = { 0 };
 	while(grab_lock(&system.p_lock)) ;
-	for(u32 i = 0; i < p->caps->size && found.id == 0; i++){
+	u32 oldest = 0;
+	for(u32 i = 0; i < p->caps->size; i++){
 		cap_t *c = &p->caps->table[i];
-		if(c->kernel.type == ipc_cap_t && c->info.ico->mesgs[ipc_object_end(c->info.ico, p, c->id)] != NULL){
-			found = c->id;
+		if(c->kernel.type != ipc_cap_t){
+			continue;
 		}
+		ipc_cap_object_t *ico = c->info.ico;
+		while(grab_lock(&ico->lock)) ; // (another thread could be receiving it)
+		const ipc_mesg_t *im = ico->mesgs[ipc_object_end(ico, p, c->id)];
+		if(im != NULL && (found.id == 0 || (int)(im->order - oldest) < 0)){ // (they can go around)
+			found = c->id;
+			oldest = im->order;
+		}
+		release_lock(&ico->lock);
 	}
 	release_lock(&system.p_lock);
 	return found;
