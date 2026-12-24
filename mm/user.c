@@ -33,7 +33,7 @@ bool vus_create_map(process_t *p){
 }
 
 bool check_addr(pointer address, size_t size){
-	return address >= system.u_virt_start && address < system.u_virt_stop && size <= system.u_virt_stop - address;
+	return size > 0 && address >= system.u_virt_start && address < system.u_virt_stop && size <= system.u_virt_stop - address;
 }
 
 static inline bool is_shared(process_t *p, size_t table){
@@ -42,7 +42,7 @@ static inline bool is_shared(process_t *p, size_t table){
 
 // Which pages an address range covers. false if it isn't all user memory
 static bool find_pages(pointer address, size_t size, size_t *page, size_t *count){
-	if(size == 0 || !check_addr(address, size)){
+	if(!check_addr(address, size)){
 		return false;
 	}
 	*page = (address - system.u_virt_start) / PAGE_SIZE;

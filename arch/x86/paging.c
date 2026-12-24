@@ -276,16 +276,19 @@ pointer paging_grab_range(pointer paddress, size_t size){
 }
 
 bool paging_copy_range(pointer vto, pointer vfrom, size_t size){
-	pointer i;
 	if(vto % PAGE_SIZE || vfrom % PAGE_SIZE){
 		return false;
 	}
-	for(i = vto; i < (vto + size); i += PAGE_SIZE){
-		(void)*(volatile char *)(vfrom + (i - vto)); // (page it in)
-		if(!paging_clone(i, vfrom + (i - vto))){
+	for(pointer i = 0; i < size; i += PAGE_SIZE){
+		volatile char *from = (volatile char *)(vfrom + i);
+		char c = *from; // (page it in)
+		if(!(*page_address((vfrom + i) / 0x400000, ((vfrom + i) % 0x400000) / PAGE_SIZE) & WRITABLE)){
+			*from = c; // (or each would get its own copy when it's written to)
+		}
+		if(!paging_clone(vto + i, vfrom + i)){
 			return false;
 		}
-	} 
+	}
 	return true;
 }
 

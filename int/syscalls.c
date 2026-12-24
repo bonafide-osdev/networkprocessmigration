@@ -122,8 +122,8 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 15: // thread_selfid (  );
 			return running_thread()->id.id;
 			break;
-		case 16: // thread_create ( start , stack );
-			if( ( check_addr(a , PAGE_SIZE) && check_addr(b , sizeof(pointer)) ) ){
+		case 16: // thread_create ( start , stack ); (either can be the end of something)
+			if( check_addr(a , 1) && check_addr(b - 1 , 1) ){
 				return thread_create( a , b ).id;
 			} else {
 				return false;
@@ -157,7 +157,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			}
 			break;
 		case 22: // yield ( )
-			yield();
+			return yield();
 			break;
 		case 23: // create_process( force_local , machine_type , size );
 			if( check_addr(b , c) ){
@@ -172,8 +172,9 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			} else {
 				return false;
 			}
+			break;
 		case 25: // process_thread_create( cap , start , stack );
-			if( check_cap(a , process_cap_t) && check_addr(b , PAGE_SIZE) && (c == 0 || check_addr(c , sizeof(pointer))) ){ // (it can get its own stack)
+			if( check_cap(a , process_cap_t) && check_addr(b , 1) && (c == 0 || check_addr(c - 1 , 1)) ){ // (it can get its own stack)
 				return process_thread_create( (cap_id){ a } , b, c );
 			} else {
 				return false;

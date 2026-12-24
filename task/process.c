@@ -90,12 +90,13 @@ bool process_map( cap_id cap , pointer start , pointer lstart , size_t size ){
 	process_t *to = me->caps->table[cap.split.index].info.process;
 	vus_falloc(to, start, size);
 	// (paging_map works on the running process)
-	for(pointer i = 0; i < size; i += PAGE_SIZE){
+	bool ok = true;
+	for(pointer i = 0; i < size && ok; i += PAGE_SIZE){
 		(void)*(volatile char *)(lstart + i); // (page it in)
 		pointer page = paging_phys_addr(lstart + i);
 		running_proc() = to;
-		paging_map(start + i , page , USER_MODE | PRESENT);
+		ok = paging_map(start + i , page , USER_MODE | PRESENT);
 		running_proc() = me;
 	}
-	return true;
+	return ok;
 }

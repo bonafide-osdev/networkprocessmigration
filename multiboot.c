@@ -27,10 +27,14 @@ bool module_map(pointer index, pointer vaddr, size_t size){
 	if(mb_info->module_count <= index || vaddr % PAGE_SIZE){
 		return false;
 	}
-	module_t *mb_module = mb_info->modules;
-	pointer i;
-	for(i = mb_module[index].module_start; i < mb_module[index].module_end && i < (mb_module[index].module_start + size); i += PAGE_SIZE){
-		paging_map(vaddr + (i - mb_module[index].module_start) , i , USER_MODE | PRESENT);
+	const module_t *mod = &mb_info->modules[index];
+	if(size > mod->module_end - mod->module_start){
+		size = mod->module_end - mod->module_start;
+	}
+	for(pointer i = 0; i < size; i += PAGE_SIZE){
+		if(!paging_map(vaddr + i , mod->module_start + i , USER_MODE | PRESENT)){
+			return false;
+		}
 	}
 	return true;
 }
