@@ -4,6 +4,7 @@
 // this code is covered by the BGL (BFOS Global License)
 
 #include "bfos-all.h"
+#include "../local.h"
 #include "local.h"
 
 volatile u32 *local_apic = (u32 *)0; // base address of the local apic chip (in physical mem)
@@ -18,7 +19,13 @@ static inline u32 apic_read(u32 offset){
 	return local_apic[offset/4];
 }
 
+// (this is asked all the time, and it takes long to ask the apic: so once each processor
+// has its own TSS, which one it's using says)
 u32 my_cpu_id(void){
+	u32 tss;
+	__asm__ volatile("str %0" : "=r"(tss));
+	if((tss & 0xFFFF) != 0)
+		return ((tss & 0xFFFF) - tss_offset) / 8;
 	if((pointer)local_apic < KERNEL_END && (pointer)local_apic != 0x0)
 		return ((apic_read(0x20)) >> 24);
 	else
