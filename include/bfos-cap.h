@@ -86,6 +86,6 @@ void cap_delete_r(cap_id cap);
 ipc_cap_object_t *cap_find_r(cap_id cap);
 // Give an end of a connection that nobody has to a process. Returns the id it has there. (0: it
 // can't have it, so that end's closed. This is with system.p_lock)
-cap_id cap_give_end(ipc_cap_object_t *ico, int side, struct process_s *p);
+cap_id cap_give_end(ipc_cap_object_t *ico, int side, struct process_s *p, enum cap_type type);
 // One of our caps is going in a message to another machine. false: it can't
 bool cap_send_end(cap_id cap, net_id machine, net_end_t *moved);

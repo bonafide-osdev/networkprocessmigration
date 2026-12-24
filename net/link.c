@@ -20,28 +20,6 @@
 //
 // (All of this is with system.p_lock)
 
-enum net_frame_type {
-	net_frame_mesg = 1, // a message (info: how much of it was received already, somewhere else)
-	net_frame_received, // the first of your messages has been
-	net_frame_close, // the other end's gone
-	net_frame_link, // from is what to call this connection
-	net_frame_create, // make a new connection to whoever this is for (info: what we call it)
-	net_frame_made // that's done (info: which cap they have for it)
-};
-
-typedef struct net_frame_s {
-	u32 type;
-	cap_id to; // which connection it's about: what the one that gets it calls it (0: we don't know)
-	cap_id from; // and what we do
-	u32 info;
-	u32 count; // how many caps are in the message (a net_end_t for each is next)
-	u32 size; // and how much data (which is after those)
-} net_frame_t;
-
-// What the connection between the programs that connect each machine is called, on both of
-// them. (No cap's id is ever this)
-#define FIRST_LINK 1
-
 static void send_frame(net_id machine, const net_frame_t *f, const net_end_t *ends, const void *data){
 	if(system.net == NULL || system.net->link[1].machine != NET_KERNEL || machine == NET_KERNEL){
 		return; // (all of the other machines are about to be gone)
@@ -71,8 +49,7 @@ static void send_frame(net_id machine, const net_frame_t *f, const net_end_t *en
 	ipc_object_add(system.net, 0, im);
 }
 
-// Send something about a connection
-static void send_about(ipc_cap_object_t *ico, int side, net_frame_t f, const net_end_t *ends, const void *data){
+void send_about(ipc_cap_object_t *ico, int side, net_frame_t f, const net_end_t *ends, const void *data){
 	const net_link_t *link = &ico->link[side];
 	if(link->cid.id == FIRST_LINK){
 		f.from.id = FIRST_LINK;
@@ -100,8 +77,7 @@ void net_send_create(ipc_cap_object_t *to, int side, ipc_cap_object_t *ico, int 
 	send_about(to, side, (net_frame_t){ .type = net_frame_create, .info = ico->cap[new_side].id }, NULL, NULL);
 }
 
-// We don't want an end that another machine has sent us
-static void refuse_end(net_id machine, cap_id from){
+void refuse_end(net_id machine, cap_id from){
 	if(from.id != 0){
 		send_frame(machine, &(net_frame_t){ .type = net_frame_close, .to = from }, NULL, NULL);
 	}
@@ -139,8 +115,7 @@ void net_send_waiting(const net_end_t *ends, size_t count){
 	}
 }
 
-// Which connection is this, that another machine told us about ? And which end is there
-static ipc_cap_object_t *find_link(net_id machine, cap_id to, cap_id from, int *side){
+ipc_cap_object_t *find_link(net_id machine, cap_id to, cap_id from, int *side){
 	if(to.id != 0){
 		ipc_cap_object_t *ico = cap_find_r(to);
 		for(*side = 0; ico != NULL && *side < 2; (*side)++){
@@ -219,7 +194,7 @@ static ipc_cap_object_t *take_end(net_id machine, const net_end_t *ends, size_t 
 // Put what take_end got in a process, or send it on to where that is. (0: it couldn't be)
 static cap_id put_end(ipc_cap_object_t *ico, int side, process_t *p, net_id machine, net_end_t *moved){
 	if(p != NULL){
-		return cap_give_end(ico, side, p);
+		return cap_give_end(ico, side, p, ipc_cap_t);
 	}
 	if(!net_send_end(ico, side, machine, moved)){
 		ipc_mesgs_free(ipc_object_close(ico, side));
@@ -351,7 +326,7 @@ cap_id net_connect(void){
 		ipc_cap_object_t *ico = ipc_object_create((cap_id[2]){ { 0 }, { 0 } }, (process_t *[2]){ NULL, NULL });
 		if(ico != NULL){
 			ico->link[1].machine = NET_KERNEL;
-			cap = cap_give_end(ico, 0, running_proc());
+			cap = cap_give_end(ico, 0, running_proc(), ipc_cap_t);
 			system.net = (cap.id != 0) ? ico : NULL;
 		}
 	}
@@ -370,7 +345,7 @@ cap_id net_machine_up(net_id machine){
 	if(find_link(machine, (cap_id){ 0 }, first, &side) == NULL){
 		ipc_cap_object_t *ico = net_new_link(machine, first);
 		if(ico != NULL){
-			cap = cap_give_end(ico, 0, running_proc());
+			cap = cap_give_end(ico, 0, running_proc(), ipc_cap_t);
 		}
 	}
 	release_lock(&system.p_lock);

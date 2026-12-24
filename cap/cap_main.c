@@ -266,7 +266,7 @@ static bool create_remote(cap_id cap, cap_id *caps){
 	}
 	t->making_again = again;
 	ipc_cap_object_t *ico = net_new_link(to->link[side].machine, (cap_id){ 0 });
-	if(ico == NULL || (t->making = cap_give_end(ico, 0, p)).id == 0){
+	if(ico == NULL || (t->making = cap_give_end(ico, 0, p, ipc_cap_t)).id == 0){
 		return false;
 	}
 	ico->told[0] = true; // (if it doesn't work, nobody but us needs to know)
@@ -372,8 +372,8 @@ cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 }
 
 // (nobody has this end now, so it can't have been told that the other one's gone)
-cap_id cap_give_end(ipc_cap_object_t *ico, int side, process_t *p){
-	cap_t *c = cap_create_p(p, ipc_cap_t);
+cap_id cap_give_end(ipc_cap_object_t *ico, int side, process_t *p, enum cap_type type){
+	cap_t *c = cap_create_p(p, type);
 	if(c == NULL){
 		ipc_mesgs_free(ipc_object_close(ico, side));
 		return (cap_id){ 0 };
