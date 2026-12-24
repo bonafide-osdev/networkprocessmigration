@@ -33,16 +33,8 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 				return false;
 			}
 			break;
-		case 2:;// palloc ( address , size )
-			// cant do this yet (bad pmm)
-			pointer umem = vus_alloc(b);
-			if(phys_grab_range( a , b )){
-				paging_map_range( umem , a , b );
-				return umem;
-			} else {
-				vus_free( umem , b );
-				return 0;
-			}
+		case 2: // palloc ( address , size )
+			return paging_grab_range( a , b );
 			break;
 		case 3: // virt_copy ( src , dest , size );
 			if( check_addr(a , c) && check_addr(b , c) ){

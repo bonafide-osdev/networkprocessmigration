@@ -188,9 +188,7 @@ void virt_free(pointer address){
 		last -= PAGE_SIZE;
 	}
 	for(pointer i = first; i < last; i += PAGE_SIZE){
-		if(paging_phys_addr(i) != 0){
-			paging_unmap(i);
-		}
+		paging_unmap(i);
 	}
 	release_lock(&vk_lock);
 }
@@ -326,9 +324,7 @@ void vus_free(pointer address, size_t size){
 		// (or whoever allocates it next finds this in it, still shared
 		// with any other process that has it mapped)
 		for(pointer j = i; j < i + 131072; j += PAGE_SIZE){
-			if(paging_phys_addr(j) != 0){
-				paging_unmap(j);
-			}
+			paging_unmap(j);
 		}
 	}
 	release_lock(&vus_lock);

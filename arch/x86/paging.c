@@ -134,11 +134,12 @@ void paging_unmap(pointer virt){
 	u32 idx_dir = virt / 0x400000;
 	u32 idx_table = (virt % 0x400000) / PAGE_SIZE;
 	if(*(page_table_address(idx_dir)) & PRESENT){ // is there even a page table ?
-		if(*(page_address(idx_dir,idx_table)) & PAGE_MASK){
-			phys_free(*(page_address(idx_dir,idx_table)) & PAGE_MASK);
-		}
+		pointer old = *(page_address(idx_dir,idx_table));
 		*(page_address(idx_dir,idx_table)) = 0; // (its gone)
 		resetpg(virt); // update the cache (probably should tell other processors about this too ....)
+		if(old & PRESENT){ // (it can be the first page of memory)
+			phys_free(old & PAGE_MASK);
+		}
 	}
 }
 
@@ -171,15 +172,20 @@ pointer paging_create_dir(void){
 	return page_directory;
 }
 
-bool paging_map_range(pointer vaddress, pointer paddress , size_t size){
-	pointer i;
-	if(vaddress % PAGE_SIZE || paddress % PAGE_SIZE){
-		return false;
+pointer paging_grab_range(pointer paddress, size_t size){
+	pointer vaddress = vus_alloc(size);
+	if(vaddress == 0){
+		return 0;
 	}
-	for(i = vaddress; i < (vaddress + size); i += PAGE_SIZE){
-		paging_map(i , paddress + (i - vaddress), USER_MODE | WRITABLE | PRESENT);
-	} 
-	return true;
+	if(!phys_grab_range(paddress, size)){
+		vus_free(vaddress, size);
+		return 0;
+	}
+	for(size_t i = 0; i < size; i += PAGE_SIZE){
+		paging_map(vaddress + i, paddress + i, USER_MODE | WRITABLE | PRESENT);
+		phys_free(paddress + i); // the mapping keeps it now
+	}
+	return vaddress;
 }
 
 bool paging_copy_range(pointer vto, pointer vfrom, size_t size){

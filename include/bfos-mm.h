@@ -8,14 +8,14 @@
 bool check_addr(pointer address, size_t size);
 pointer vus_alloc(size_t size);
 void vus_free(pointer address, size_t size);
-bool phys_grab_range(pointer address, size_t size);
-// Map a range of physical memory to a range of virtual memory
-bool paging_map_range(pointer vaddress, pointer paddress , size_t size);
+// Get a range of physical memory that nothing else has, and where it's mapped (or 0)
+pointer paging_grab_range(pointer paddress, size_t size);
 // Map a range of virtual memory in a second place
 bool paging_copy_range(pointer vto, pointer vfrom, size_t size);
 
 pointer phys_alloc(void);
 void phys_free(pointer page);
+bool phys_grab_range(pointer address, size_t size); // (free each page of it when it's done with)
 unsigned int phys_reference(pointer page);
 unsigned int phys_refcount(pointer page);
 
