@@ -169,8 +169,15 @@ bool paging_clone(pointer dest, pointer src)
 
 pointer paging_create_dir(void){
 	pointer page_directory = phys_alloc();
+	if(page_directory == 0){
+		return 0;
+	}
 	pointer *page_directory_v = virt_valloc(PAGE_SIZE); // somewhere to write to it
 	int i;
+	if(page_directory_v == NULL){
+		phys_free(page_directory);
+		return 0;
+	}
 	paging_map((pointer)page_directory_v, page_directory, WRITABLE | PRESENT);
 
 	// The kernel's part (the first 128 meg) is the same in all of them
@@ -184,6 +191,32 @@ pointer paging_create_dir(void){
 	page_directory_v[1023] = page_directory | WRITABLE | PRESENT; // self-referenced (see paging_init)
 	virt_free((pointer)page_directory_v);
 	return page_directory;
+}
+
+void paging_empty_dir(pointer page_directory){
+	pointer cr3 = read_cr3();
+	write_cr3(page_directory);
+	for(u32 i = system.u_virt_start / 0x400000; i < 1023; i++){
+		pointer table = *(page_table_address(i));
+		if(!(table & PRESENT)){
+			continue;
+		}
+		for(u32 j = 0; j < 1024; j++){
+			pointer page = *(page_address(i,j));
+			if(page & PRESENT){
+				phys_free(page & PAGE_MASK);
+			}
+		}
+		*(page_table_address(i)) = 0;
+		phys_free(table & PAGE_MASK);
+	}
+	// (this forgets what was mapped, and it can be about to be freed)
+	write_cr3((cr3 == page_directory) ? (pointer)kernel_pd : cr3);
+}
+
+void paging_free_dir(pointer page_directory){
+	paging_empty_dir(page_directory); // (another process can have mapped something since it ended)
+	phys_free(page_directory);
 }
 
 pointer paging_grab_range(pointer paddress, size_t size){

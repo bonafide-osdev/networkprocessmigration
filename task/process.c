@@ -14,6 +14,48 @@ void set_description( process_t *p , const char *description ){
 	p->description[i] = '\0';
 }
 
+static void finish(process_t *p){
+	if(!p->finished){
+		p->finished = true;
+		p->next_finished = system.finished;
+		system.finished = p;
+	}
+}
+
+void process_use( process_t *p ){
+	p->users++;
+}
+
+void process_unuse( process_t *p ){
+	if(--p->users == 0){
+		finish(p);
+	}
+}
+
+void process_end( process_t *p ){
+	p->dead = true;
+	finish(p);
+}
+
+void process_collect(void){
+	while(system.finished != NULL){
+		process_t *p = system.finished;
+		system.finished = p->next_finished;
+		p->dead = true; // (it might never have had a thread)
+		// (whatever was talking to it finds out. This can finish other processes, and
+		// be the last use of this one, which is still marked)
+		cap_delete_all(p);
+		io_release_all(p);
+		paging_empty_dir(p->page_directory);
+		if(p->users == 0){
+			debug_printf("Destroyed process '%s' (%i pages are free)\n", p->description, phys_unused());
+			arch_process_delete(p);
+		}else{
+			p->finished = false; // (it's deleted when they've gone)
+		}
+	}
+}
+
 cap_id process_create( bool force_local , pointer machine_type , size_t mt_size ){
 	// first we need to determine if there is someone else who will take this process
 	net_id bhost = BADHOST;
@@ -25,12 +67,16 @@ cap_id process_create( bool force_local , pointer machine_type , size_t mt_size 
 	}else{
 		// either localhost was forced, or we are the best host to start on
 		process_t *p = arch_process_create(false);
-		cap_t *c = cap_create(process_cap_t);
+		cap_t *c = (p == NULL) ? NULL : cap_create(process_cap_t);
 		if(c == NULL){
+			if(p != NULL){
+				arch_process_delete(p);
+			}
 			return (cap_id){ 0 };
 		}
 		c->info.process = p;
-		return (cap_id){ c->id.id };
+		process_use(p);
+		return c->id;
 	}
 }
 

@@ -13,6 +13,7 @@ bool __attribute__((section("init"))) system_init(void){
 	system.process = NULL; // no processes
 	system.p_lock = initial_lock; // setup the process list lock
 	system.process_count = 0x0; // no processes
+	system.finished = NULL;
 	system.ipc_order = 0; // no messages
 	system.rcaps = NULL; // no captable
 	system.cpu_count = 0x1; // just the BP

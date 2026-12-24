@@ -59,6 +59,10 @@ typedef struct process_s {
 	bool kernel; // is it kernel-level(true) or user-level(false) 
 	lock lock; // lock to prevent conflicting changes
 	cap_table_t *caps;
+	size_t users; // how many threads i have, and caps there are for me
+	bool dead; // i had threads, and they've all ended (or i never will have any)
+	bool finished; // i'm on system.finished, which has the next one
+	struct process_s *next_finished;
 	struct io_range_s *ports; // which I/O ports it has
 	char description[PROCESS_DESCRIPTION_LENGTH + 1]; // what i am, for debugging
 	thread_queue_t ipc_queue; // my threads that are waiting for a message
@@ -77,6 +81,14 @@ void set_description( process_t *p , const char *description ); // (only its fir
 cap_id process_create( bool force_local , pointer machine_type , size_t mt_size );
 bool process_map( cap_id cap , pointer start , pointer lstart , size_t size );
 bool process_thread_create( cap_id cap , pointer start , pointer stack );
+
+// A process ends when its last thread does: the caps and memory that it has are freed.
+// It's deleted once there are no caps for it either. (Both of those are a bit later, by
+// process_collect, as it can be the one that's running)
+void process_use(process_t *p);
+void process_unuse(process_t *p);
+void process_end(process_t *p);
+void process_collect(void);
 
 u32 my_cpu_id(void);
 
@@ -97,7 +109,8 @@ bool task_init(void);
 // stuff from arch
 void thread_load(thread_t *t);
 process_t *arch_process_create(bool kernel);
-cap_t *arch_thread_create(process_t *p, pointer start, pointer stack, bool real_thread);
+void arch_process_delete(process_t *p);
+cap_t *arch_thread_create(process_t *p, pointer start, pointer stack);
 void arch_thread_delete(thread_t *t); // (it isn't in any queue)
 void arch_idle(void); // wait for interrupts, after this one
 

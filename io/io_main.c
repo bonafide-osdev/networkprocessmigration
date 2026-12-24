@@ -62,3 +62,11 @@ bool io_release_ports( pointer start , size_t size ){
 	virt_free((pointer)r);
 	return true;
 }
+
+void io_release_all(process_t *p){
+	while(p->ports != NULL){
+		io_range_t *r = p->ports;
+		p->ports = r->next;
+		virt_free((pointer)r);
+	}
+}

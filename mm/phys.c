@@ -44,6 +44,11 @@ unsigned int phys_refcount(pointer page)
 	return pmm_refcounter[page / PAGE_SIZE] & ~NOT_RAM;
 }
 
+u32 phys_unused(void)
+{
+	return (PMM_STACK_TOP - (pointer)pmm_stack) / sizeof(pointer);
+}
+
 pointer phys_alloc(void)
 {
 	pointer retval;

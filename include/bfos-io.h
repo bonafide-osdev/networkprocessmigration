@@ -13,6 +13,9 @@ typedef struct io_range_s {
 	struct io_range_s *next;
 } io_range_t;
 
+struct process_s;
+void io_release_all(struct process_s *p); // it has ended
+
 // stuff used by syscalls.c
 // (any process can use any port. This is so that two of them don't use the same ones,
 // if they both ask first)

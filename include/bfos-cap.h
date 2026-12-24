@@ -75,7 +75,9 @@ bool cap_destroy( cap_id cap );
 
 bool cap_init(void);
 void cap_delete_thread(struct process_s *p, struct thread_s *t); // the caps for a thread that's gone
+void cap_delete_all(struct process_s *p); // all of them, when it's ended
 cap_table_t *cap_create_table(void);
+void cap_free_table(cap_table_t *t); // (once those have been deleted)
 // create a cap in the running process, of type 'type'
 cap_t *cap_create(enum cap_type type);
 // create a cap in a non-running process

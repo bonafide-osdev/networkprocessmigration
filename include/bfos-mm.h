@@ -18,6 +18,7 @@ void phys_free(pointer page);
 bool phys_grab_range(pointer address, size_t size); // (free each page of it when it's done with)
 unsigned int phys_reference(pointer page);
 unsigned int phys_refcount(pointer page);
+u32 phys_unused(void); // how many pages are free ?
 
 bool mm_init(void);
 
@@ -49,8 +50,11 @@ pointer paging_phys_addr(pointer virt);
 void paging_change_flags(pointer virt, u16 mode);
 // Map the same physical page at dest that's at src, with the same flags
 bool paging_clone(pointer dest, pointer src);
-// Make a new page directory, and return its physical address
+// Make a new page directory, and return its physical address (0: there's no memory)
 pointer paging_create_dir(void);
+// Free everything in one that's a program's, and then the page directory itself
+void paging_empty_dir(pointer page_directory);
+void paging_free_dir(pointer page_directory);
 
 
 bool phys_init(void);

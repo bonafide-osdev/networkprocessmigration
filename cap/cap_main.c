@@ -46,6 +46,10 @@ static bool expand_table(cap_table_t *t){
 	}
 	for(pointer i = 0; i < bytes; i += PAGE_SIZE){
 		pointer page = phys_alloc();
+		if(page == 0){
+			virt_free((pointer)bigger);
+			return false;
+		}
 		paging_map((pointer)bigger + i, page, WRITABLE | PRESENT);
 		phys_free(page); // the mapping keeps it now
 	}
@@ -59,8 +63,12 @@ static bool expand_table(cap_table_t *t){
 	return true;
 }
 
-// Take a cap from a table, making the table bigger if it's full
-static cap_t *take_cap(cap_table_t *t, enum cap_type type){
+// Take a cap from a process's table, making the table bigger if it's full
+static cap_t *take_cap(process_t *p, enum cap_type type){
+	cap_table_t *t = p->caps;
+	if(p->dead){ // (its caps have been deleted, or are about to be)
+		return NULL;
+	}
 	if(t->first_free_cap.split.version == 0xFFF){
 		// need to allocate some more caps, a page outta do
 		if(!expand_table(t)){
@@ -69,6 +77,7 @@ static cap_t *take_cap(cap_table_t *t, enum cap_type type){
 	}
 	cap_t *c = &t->table[t->first_free_cap.split.index];
 	t->first_free_cap.id = c->info.free.next.id;
+	c->info.process = NULL;
 	c->kernel.type = type;
 	c->id.split.version++;
 	return c;
@@ -78,14 +87,14 @@ cap_t *cap_create(enum cap_type type){
 	if(running_thread() == NULL){
 		return NULL;
 	}
-	return take_cap(running_proc()->caps, type);
+	return take_cap(running_proc(), type);
 }
 
 cap_t *cap_create_p(process_t *p, enum cap_type type){
 	if(p == NULL){
 		return NULL;
 	}
-	return take_cap(p->caps, type);
+	return take_cap(p, type);
 }
 
 cap_table_t *cap_create_table(void){
@@ -101,6 +110,11 @@ cap_table_t *cap_create_table(void){
 		return NULL;
 	}
 	return t;
+}
+
+void cap_free_table(cap_table_t *t){
+	virt_free((pointer)t->table);
+	virt_free((pointer)t);
 }
 
 static bool cap_in_table(cap_table_t *t, cap_id cap){
@@ -133,6 +147,9 @@ static void cap_delete(process_t *p, cap_id cap){
 			last->next = t->dropped;
 			t->dropped = im;
 		}
+	}
+	if(c->kernel.type == process_cap_t && c->info.process != NULL){
+		process_unuse(c->info.process);
 	}
 	if(c->id.split.version >= 0xFFE){
 		// its versions are used up: someone could still have an old id
@@ -199,7 +216,6 @@ bool cap_create_us( cap_id cap , pointer caps , enum cap_type type ){
 		if(c == NULL){
 			break;
 		}
-		c->info.ico = NULL;
 		ids[made] = c->id;
 	}
 	if(made == 2 && type == ipc_cap_t){
@@ -261,11 +277,11 @@ cap_id cap_move( cap_id cap_donate , cap_id cap_to ){
 		ico->proc[side] = to;
 		ico->cap[side] = new_id;
 		release_lock(&ico->lock);
-		running_proc()->caps->table[cap_donate.split.index].info.ico = NULL;
 		// whoever's waiting for it can't get anything now, and there can be messages for 'to'
 		ipc_wake(running_proc());
 		ipc_wake(to);
 	}
+	running_proc()->caps->table[cap_donate.split.index].info.process = NULL; // (it's theirs now)
 	cap_delete(running_proc(), cap_donate);
 	release_lock(&system.p_lock);
 	return new_id;
@@ -277,6 +293,14 @@ bool cap_destroy( cap_id cap ){
 	delete_caps(running_proc(), cap);
 	release_lock(&system.p_lock);
 	return true;
+}
+
+void cap_delete_all(process_t *p){
+	for(u32 i = 0; i < p->caps->size; i++){ // (it doesn't get any more, so it isn't moved)
+		if(cap_in_table(p->caps, p->caps->table[i].id)){
+			delete_caps(p, p->caps->table[i].id);
+		}
+	}
 }
 
 // (only the thread's own process can have caps for it)

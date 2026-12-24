@@ -74,21 +74,20 @@ void entry(void){
 		debug_printf("Loading module %s\n", mb_module->name);
 		/* ### - it stops running somewhere between here */
 		process_t *p = arch_process_create(false);
-		if(p == NULL){
-			debug_printf("EROR\n");
+		unsigned int *image = (unsigned int *)mb_module->module_start;
+		cap_t *c = arch_thread_create(p, image[5], 0);
+		if(c == NULL){
+			debug_printf("FAILED\n");
+			goto hlt;
 		}
 		set_description(p, "loader");
-		running_thread() = arch_thread_create(p, 0, 0, false)->info.thread;
-		if(running_thread() == NULL){
-			debug_printf("ERROR\n");
-		}
+		running_thread() = c->info.thread; // (so that this is its memory)
 		u32 cr3 = read_cr3();
 		debug_printf("cr3 = 0x%x (0x%x)\n",cr3,p->page_directory);
 		write_cr3(p->page_directory);
 		/* and here */
 		/* Should do address sanity checks, but blah.. */
 		debug_printf("image\n");
-		unsigned int *image = (unsigned int *)mb_module->module_start;
 		if(image[0] == 0x12345678) {
 			/* We can load this */
 			debug_printf("\tMagic ok\n");
@@ -104,16 +103,15 @@ void entry(void){
 			}
 			/* Copy over */
 			memcpy((void *)image[1], image, image[2]-image[1]);
-			/* Allocate & clear the BSS */
+			/* Allocate the BSS (new pages are always clear) */
 			if(vus_falloc(image[3], image[4]-image[3]) == false) {
 				debug_printf("Failed to vus_falloc mem for BSS\n");
 				goto hlt;
 			}
-			memset((u32 *)image[3], 0, image[4]-image[3]);
-			arch_thread_create(p, image[5], 0, true);
-			running_thread() = NULL;
+			running_thread() = NULL; // (it starts once there are interrupts)
 		} else {
 			debug_printf("\tBad voodoo\n");
+			goto hlt;
 		}
 		write_cr3(cr3);
 	} else {

@@ -8,13 +8,14 @@
 
 cap_id thread_create( pointer start , pointer stack ){
 	switch_threads = true;
-	return arch_thread_create(running_proc(), start, stack , true)->id;
+	cap_t *c = arch_thread_create(running_proc(), start, stack);
+	return (c == NULL) ? (cap_id){ 0 } : c->id;
 }
 
 bool process_thread_create( cap_id cap , pointer start , pointer stack ){
 	// if(cap == local){
 		process_t *p = running_proc()->caps->table[cap.split.index].info.process;
-		return arch_thread_create(p , start , stack , true ) != NULL;
+		return arch_thread_create(p , start , stack ) != NULL;
 	// } else {
 	//	send this message to the correct network system
 	// }
@@ -38,7 +39,6 @@ bool thread_sleep( pointer msec ){
 
 void thread_delete_self(void){
 	thread_t *t = running_thread();
-	debug_printf("thread_delete_self: 0x%x\n", (pointer)t);
 	arch_thread_delete(t);
 	running_thread() = NULL;
 	switch_threads = true;
@@ -50,7 +50,6 @@ bool thread_delete( cap_id cap ){
 		thread_delete_self();
 		return true;
 	}
-	debug_printf("thread_delete: 0x%x\n", (pointer)t);
 	dequeue_thread(t);
 	arch_thread_delete(t);
 	return true;

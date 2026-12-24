@@ -54,6 +54,7 @@ void task_switch(void){
 	if(t != NULL && t->queue == NULL && !t->parked){
 		enqueue_thread(t);
 	}
+	process_collect(); // (which can wake some)
 	do{
 		running_thread() = find_runnable();
 		if(running_thread() == NULL){
