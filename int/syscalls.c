@@ -237,7 +237,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			process_kill( running_proc() );
 			break;
 		case 40: // process_move( cap , machine ); (cap can be 0)
-			return (a == 0 || check_cap(a , process_cap_t)) ? process_move( (cap_id){ a } , b , again ) : move_failed;
+			return (again || a == 0 || check_cap(a , process_cap_t)) ? process_move( (cap_id){ a } , b , again ) : move_failed;
 			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);

@@ -313,6 +313,10 @@ bool net_recv(net_id machine, pointer data, size_t size){
 		recv_create(machine, ico, !side, f);
 	}else if(f->type == net_frame_process){
 		recv_process(machine, f);
+	}else if(f->type == net_frame_claim){
+		recv_claim(machine, f);
+	}else if(f->type == net_frame_result && ico == NULL){
+		recv_result(f);
 	}else if(ico == NULL){
 		// (we've closed it, and it didn't know that yet)
 	}else if(f->type == net_frame_received){
@@ -339,6 +343,10 @@ bool net_recv(net_id machine, pointer data, size_t size){
 		}
 	}else if(ico->process && f->count == 0 && ico->link[!side].machine != BADHOST){
 		send_about(ico, !side, *f, NULL, f + 1); // (we had the cap once: the process isn't here)
+	}else if(f->type == net_frame_result){
+		recv_result(f);
+	}else if(f->type == net_frame_please && ico->control){
+		recv_please(ico, f);
 	}else if(f->type == net_frame_map && ico->control){
 		recv_map(ico, f);
 	}else if(f->type == net_frame_start && ico->control){

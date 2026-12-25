@@ -20,6 +20,9 @@ enum net_frame_type {
 	net_frame_hold, // don't say anything more about this connection (info: which time)
 	net_frame_held, // we won't, after this (info: the same, and HOLD_REFUSED)
 	net_frame_release, // you can again
+	net_frame_claim, // it's come here from another machine (its name): from is what to call it now
+	net_frame_please, // move the process to the machine with this name (a net_please_t. info: a number for the answer)
+	net_frame_result, // that's done (info: that number, and a u32: a move_result)
 	// move.c, which says when. (info: which move this is, as the machine that has the process numbers them)
 	net_frame_move_ask, // can you take a process ? (a net_ask_t)
 	net_frame_move_pages, // here's some of its memory (a net_pages_t, and the pages)
@@ -76,6 +79,8 @@ void recv_hold(ipc_cap_object_t *ico, int side, const net_frame_t *f);
 
 // This end's process has gone to another machine, which link says, so say what's been held to that one
 void net_hold_moved(ipc_cap_object_t *ico, int side);
+// That's what it's said
+void recv_claim(net_id machine, const net_frame_t *f);
 // It's come here, and the other end is on a machine that we passed things on to
 void net_hold_joined(ipc_cap_object_t *ico, int side);
 
@@ -86,8 +91,17 @@ typedef struct net_ask_s {
 	u32 arch;
 	u32 size; // of what a process is sent as, so that a different kernel says no
 	u32 features[NET_FEATURES]; // what our processor can do
+	u32 home; // the name of the machine that it belongs to
 	u32 pages; // how much memory it has
 } net_ask_t;
+
+typedef struct net_please_s {
+	u32 to;
+	u32 asker; // the name of the machine to tell
+} net_please_t;
+
+void recv_please(ipc_cap_object_t *ico, const net_frame_t *f); // (ico is its connection to the process)
+void recv_result(const net_frame_t *f);
 
 #define NET_PAGE_READ_ONLY 1
 

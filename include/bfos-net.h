@@ -69,16 +69,16 @@ bool net_send_end(struct ipc_cap_object_s *ico, int side, net_id machine, net_en
 void net_send_waiting(const net_end_t *ends, size_t count);
 // Hold a connection, as the process that has this end is being moved (hold.c). Whatever is sent to it waits, wherever that's
 // from, and what's been sent has got here once net_hold_state says so
-enum hold_state { hold_none, hold_asked, hold_done, hold_refused };
-void net_hold(struct ipc_cap_object_s *ico, int side);
+// (to is the name of the machine that the process is going to, which the other end's has to be able to talk to. 0: it's staying)
+enum hold_state { hold_none, hold_asked, hold_done, hold_refused, hold_unreachable };
+void net_hold(struct ipc_cap_object_s *ico, int side, u32 to);
 // Has our end asked, and hasn't had the answer yet ? (Even if it doesn't want to know now)
 bool net_hold_unanswered(const struct ipc_cap_object_s *ico);
 enum hold_state net_hold_state(const struct ipc_cap_object_s *ico, int side);
 void net_release(struct ipc_cap_object_s *ico, int side);
 // Moving a process there (move.c). One at a time, and in this order. Each of these but net_move_go has an answer, or says that it can't
 // be done. Up to that one, net_move_cancel can be called instead
-bool net_move_possible(const struct process_s *p, net_id machine); // is everything that it's connected to there, or here ?
-void net_move_ask(net_id machine, size_t pages); // can it take one with this many pages ?
+void net_move_ask(const struct process_s *p, net_id machine, size_t pages); // can it take this one, which has this many pages ?
 bool net_move_answer(u32 *answer); // is there one yet ? (Then it's a move_result)
 bool net_move_pages(const struct process_s *p, pointer *at, u32 *result); // send some, from here on (0: that was all of them). true: there are no more
 u32 net_move_state(struct process_s *p); // and the rest, once its connections are held (move_done: it's been sent)
@@ -86,6 +86,9 @@ void net_move_go(struct process_s *p); // it's gone. It has no caps now, and its
 void net_move_cancel(void);
 void net_move_over(void); // that's the last answer
 void net_move_check(void); // get rid of any that were coming from a machine that's lost
+// The process that one of our caps is for is on another machine, so ask that one to move it. This thread's told how it went (moved)
+void net_move_please(struct ipc_cap_object_s *ico, u32 to);
+void net_move_result(u32 asker, u32 number, u32 result); // that's done, for the machine with this name
 // Processes on other machines (process.c). What's here is the same as for one that's on this one,
 // other than that the thread waits. again: it has been, and this is the same system call
 cap_id net_process_create(net_id machine, bool again); // (0: it can't be done)

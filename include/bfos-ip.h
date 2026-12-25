@@ -37,7 +37,8 @@ typedef struct ipc_cap_object_s {
 	bool held[2]; // this end's is: nothing goes to it until it's released
 	u32 hold, answered; // which time that is, and which was the last one that's been answered
 	bool asked; // we're waiting for the machine that has the other end to say that it's held it
-	bool refused; // or it's said no
+	bool refused; // or it's said no,
+	bool unreachable; // because it can't talk to where the process is going
 	u32 passed[2]; // the last time that this end asked, if we passed that on and there's no answer yet, and
 	bool passing[2]; // whether it still wants to know
 	u32 late_received[2]; // what to say to it once it's released: how many messages have been received here,

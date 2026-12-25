@@ -22,7 +22,8 @@
 // Its caps have the same ids there. What they're for depends on where that is (enum moved_what). A connection
 // that had both ends here goes to the other machine now, and one that went there is all there now.
 //
-// (So far, only if everything that it's connected to is on one of the two)
+// If the other end is on a third machine, the new one claims it from there. That one's been holding it, so it's only then that it sends
+// anything more, and that goes to the new one.
 
 // What a process is sent as (after its pages): a process_saved_t, with its threads and caps, then this
 typedef struct net_state_s {
@@ -39,6 +40,7 @@ typedef struct net_map_words_s {
 enum moved_what {
 	moved_here, // its other end is on the machine that it was on (from is what that calls it)
 	moved_there, // or on the one that it's going to (to is what that calls it)
+	moved_far, // or on a third one (to is what that calls it, and machine is its name)
 	moved_both, // or in the same process
 	moved_gone, // or it's gone
 	moved_self, // it's a cap for the process that's moving
@@ -51,6 +53,7 @@ typedef struct net_moved_s {
 	cap_id cap; // which of its caps
 	cap_id other; // (for moved_both)
 	cap_id from, to;
+	u32 machine;
 	bool process; // is it for a process ?
 	bool told[2];
 	u32 gone_age;
@@ -97,24 +100,9 @@ static void ask(enum net_frame_type type, const void *data, size_t size){
 	send_move(out.machine, type, out.number, data, size);
 }
 
-bool net_move_possible(const process_t *p, net_id machine){
-	if(p->home != BADHOST && p->home != machine){
-		return false;
-	}
-	for(u32 i = 0; i < p->caps->size; i++){
-		const cap_t *c = &p->caps->table[i];
-		if(c->kernel.type == ipc_cap_t || c->kernel.type == far_process_cap_t || c->kernel.type == control_cap_t){
-			const net_id other = c->info.ico->link[!ipc_object_end(c->info.ico, p, c->id)].machine;
-			if(other != BADHOST && other != machine){
-				return false;
-			}
-		}
-	}
-	return true;
-}
-
-void net_move_ask(net_id machine, size_t pages){
-	net_ask_t a = { .arch = NET_ARCH, .size = sizeof(process_saved_t) + sizeof(thread_saved_t) + sizeof(net_moved_t), .pages = pages };
+void net_move_ask(const process_t *p, net_id machine, size_t pages){
+	net_ask_t a = { .arch = NET_ARCH, .size = sizeof(process_saved_t) + sizeof(thread_saved_t) + sizeof(net_moved_t),
+		.home = net_name_of(p->home), .pages = pages };
 	arch_features(a.features);
 	out.machine = machine;
 	out.number++;
@@ -216,6 +204,10 @@ static void put_going(struct writer *w, const process_t *p, const struct going *
 	}
 	const int side = ipc_object_end(ico, p, g->cap);
 	const bool all = (g->what != moved_there); // (what it's sent there is there)
+	if(g->what == moved_far){
+		m.to = ico->link[!side].cid;
+		m.machine = net_name_of(ico->link[!side].machine);
+	}
 	m.process = ico->process;
 	m.other = ico->cap[!side];
 	if(!all){
@@ -304,7 +296,7 @@ static bool find_going(process_t *p){
 			}else if(ipc_object_gone(ico, !side)){
 				add_going(moved_gone, c->id, ico, NULL);
 			}else if(ico->proc[!side] == NULL){
-				add_going(moved_there, c->id, ico, NULL);
+				add_going((ico->link[!side].machine == out.machine) ? moved_there : moved_far, c->id, ico, NULL);
 			}else{
 				struct going *g = add_going(moved_here, c->id, ico, NULL);
 				const cap_t *r = cap_create_r(ico);
@@ -406,9 +398,6 @@ static void put_state(struct writer *w, const process_t *p){
 }
 
 u32 net_move_state(process_t *p){
-	if(!net_move_possible(p, out.machine)){ // (that could have changed)
-		return move_failed;
-	}
 	struct writer w = { NULL, 0 };
 	out.count = 0;
 	out.going = new_buffer(count_going(p) * sizeof(struct going) + sizeof(struct going));
@@ -576,7 +565,75 @@ void net_move_check(void){
 	}
 }
 
+// Someone's waiting for this
+static void tell(thread_t *t, u32 result){
+	t->moving = false;
+	t->move_answered = true;
+	t->moved = result;
+	t->move_machine = BADHOST;
+	ipc_wake(t->process);
+}
+
+void net_move_please(ipc_cap_object_t *ico, u32 to){
+	static u32 number = 0;
+	thread_t *t = running_thread();
+	while(grab_lock(&system.p_lock)) ;
+	const int far = (ico->proc[0] != NULL) ? 1 : 0;
+	const net_please_t p = { .to = (to != 0) ? to : net_name_of(BADHOST), .asker = net_name_of(BADHOST) };
+	t->moving = true;
+	t->move_number = ++number;
+	t->move_machine = ico->link[far].machine;
+	if(ipc_object_gone(ico, far)){
+		tell(t, move_failed);
+	}else{
+		send_about(ico, far, (net_frame_t){ .type = net_frame_please, .info = number, .size = sizeof(p) }, NULL, &p);
+	}
+	release_lock(&system.p_lock);
+}
+
+void recv_result(const net_frame_t *f){
+	for(u32 i = 0; i < system.process_count && f->size == sizeof(u32); i++){
+		const process_t *p = process_at(i);
+		for(size_t j = 0; j < p->rtc; j++){
+			thread_t *t = p->thread[j];
+			if(t->moving && t->move_machine != BADHOST && t->move_number == f->info){
+				tell(t, *(const u32 *)(f + 1));
+			}
+		}
+	}
+}
+
+void recv_please(ipc_cap_object_t *ico, const net_frame_t *f){
+	const net_please_t *p = (const net_please_t *)(f + 1);
+	u32 result = move_failed;
+	if(f->size == sizeof(*p)){
+		// (it's told when that's done, which is after this connection has gone)
+		result = (net_find_machine(p->asker) == BADHOST) ? move_unreachable : process_move_start(ico->proc[0], p->to, p->asker, f->info);
+	}
+	if(result != move_started){
+		send_about(ico, 1, (net_frame_t){ .type = net_frame_result, .info = f->info, .size = sizeof(result) }, NULL, &result);
+	}
+}
+
+void net_move_result(u32 asker, u32 number, u32 result){
+	while(grab_lock(&system.p_lock)) ;
+	const net_id machine = net_find_machine(asker);
+	if(machine != BADHOST){
+		send_frame(machine, &(net_frame_t){ .type = net_frame_result, .info = number, .size = sizeof(result) }, NULL, &result);
+	}
+	release_lock(&system.p_lock);
+}
+
 void net_move_lost(net_id machine){
+	for(u32 i = 0; i < system.process_count; i++){
+		const process_t *p = process_at(i);
+		for(size_t j = 0; j < p->rtc; j++){
+			thread_t *t = p->thread[j];
+			if(t->moving && t->move_machine != BADHOST && (machine == ALLHOST || t->move_machine == machine)){
+				tell(t, move_failed); // (nobody can say)
+			}
+		}
+	}
 	for(coming_t *c = coming; c != NULL; c = c->next){
 		c->lost = c->lost || machine == ALLHOST || c->machine == machine;
 	}
@@ -599,6 +656,9 @@ static u32 recv_ask(net_id machine, const net_frame_t *f){
 		if((a->features[i] & ~features[i]) != 0){
 			return move_unlike;
 		}
+	}
+	if(!net_is_us(a->home) && net_find_machine(a->home) == BADHOST){
+		return move_unreachable;
 	}
 	if(phys_unused() < a->pages + 2 * SPARE_PAGES){
 		return move_no_memory;
@@ -685,7 +745,11 @@ static bool get_maps(struct reader *r, process_t *p, u32 count){
 // What one of its caps is for. (NULL: there's no memory, or it's wrong)
 static ipc_cap_object_t *get_object(struct reader *r, net_id machine, const net_moved_t *m){
 	const bool linked = (m->what == moved_here || m->what == moved_holder);
-	ipc_cap_object_t *ico = linked ? net_new_link(machine, m->from)
+	const net_id far = (m->what == moved_far) ? net_find_machine(m->machine) : BADHOST;
+	if(m->what == moved_far && (far == BADHOST || m->to.id == 0)){
+		return NULL;
+	}
+	ipc_cap_object_t *ico = linked ? net_new_link(machine, m->from) : (far != BADHOST) ? net_new_link(far, m->to)
 		: ipc_object_create((cap_id[2]){ { 0 }, { 0 } }, (process_t *[2]){ NULL, NULL });
 	if(ico == NULL){
 		return NULL;
@@ -950,6 +1014,12 @@ static void recv_go(coming_t *c){
 		}
 		if(m->what == moved_there){
 			join(p, m, c->machine, &kill);
+		}else if(m->what == moved_far){
+			ipc_cap_object_t *ico = p->caps->table[m->cap.split.index].info.ico;
+			const u32 was = net_name_of(c->machine);
+			if(ico->link[1].machine != BADHOST){ // (or that machine's gone meanwhile)
+				send_about(ico, 1, (net_frame_t){ .type = net_frame_claim, .size = sizeof(was) }, NULL, &was);
+			}
 		}
 	}
 	for(u32 i = 0; i < system.process_count; i++){

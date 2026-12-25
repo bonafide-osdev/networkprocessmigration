@@ -41,7 +41,10 @@ typedef struct thread_s {
 	bool stopped; // it could run, but its process is frozen
 
 	bool moving; // it's asked for a process to be moved, and that hasn't been done yet
-	u32 moved; // how it went (enum move_result)
+	bool move_answered; // or it has,
+	u32 moved; // and this is how it went (enum move_result)
+	net_id move_machine; // another machine's been asked to do it (BADHOST: we're doing it),
+	u32 move_number; // and this is what we called that
 
 	time_t sleep_till;
 
@@ -134,11 +137,16 @@ enum move_result {
 	move_no_memory, // it doesn't have room
 	move_busy, // something else is being moved, or it's waiting for another machine to do something
 	move_silent, // that machine, or one that it's connected to, isn't answering
-	move_unlike // that machine's processor can't do everything that this one can (or its kernel's different)
+	move_unlike, // that machine's processor can't do everything that this one can (or its kernel's different)
+	move_unreachable, // a machine that it's connected to, or belongs to, can't talk to that one
+	move_started // (only in the kernel) nothing's wrong so far
 };
 #define MOVE_WHY_SHIFT 8
 // machine is what every machine calls it (see net_machine_up). (If that's 0, it's taken apart and put together again on this one, which is what the tests do)
 u32 process_move( cap_id cap , u32 machine , bool again );
+// Start doing it, for a thread here (the one that's running, if asker is 0), or for the machine with that name, which calls it number.
+// (move_started: whoever asked is told later. Otherwise it's over)
+u32 process_move_start( process_t *p , u32 machine , u32 asker , u32 number );
 // Do what process_move asked for, if anything has (once nothing's running)
 void process_move_now(void);
 // Is this thread waiting for another machine to do what it's asked ? (It isn't stopped until it has the answer)

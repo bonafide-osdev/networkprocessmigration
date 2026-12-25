@@ -24,8 +24,10 @@
 // What's being moved. (One at a time)
 static struct {
 	process_t *process; // (NULL: nothing, or it's gone)
-	thread_t *asker; // who wants to know (NULL: it's gone)
-	net_id machine; // where to (BADHOST: it stays here)
+	thread_t *asker; // who wants to know (NULL: it's gone, or it's on another machine)
+	u32 asker_name, number; // (which has this name, and calls this that. 0: it isn't)
+	u32 name; // where to
+	net_id machine; // and what we call that (BADHOST: it stays here)
 	enum { // what to do next
 		move_none,
 		move_asking, // see if that machine can take it
@@ -112,6 +114,7 @@ void process_saved_start(process_t *p, const process_saved_t *from){
 		const thread_saved_t *s = &saved_threads(from)[i];
 		if(s->asked){
 			p->thread[i]->moved = move_done;
+			p->thread[i]->move_answered = true;
 		}
 		if(s->asleep){
 			sleep_thread(p->thread[i], get_time() + s->sleep);
@@ -164,7 +167,7 @@ static bool copy_memory(process_t *to, const process_t *from){
 
 bool thread_is_asking(const thread_t *t){
 	const process_t *p = t->process;
-	bool is = (t->making.id != 0);
+	bool is = (t->making.id != 0 || (t->moving && t->move_machine != BADHOST));
 	for(u32 i = 0; i < p->caps->size && !is; i++){
 		const cap_t *c = &p->caps->table[i];
 		is = (c->kernel.type == far_process_cap_t && c->info.ico->asker == t);
@@ -183,21 +186,21 @@ static bool is_still(const process_t *p){
 }
 
 // Is there anything to stop it ? (move_done: no)
-static u32 can_move(const process_t *p, net_id machine){
+static u32 can_move(const process_t *p){
 	if(p->kernel || p->rtc == 0 || p->orphan){ // (it might not have started yet)
 		return move_failed;
 	}
 	if(p->tied != 0){
 		return move_is_tied | (p->tied << MOVE_WHY_SHIFT);
 	}
-	return (machine == BADHOST || net_move_possible(p, machine)) ? move_done : move_failed;
+	return move_done;
 }
 
 // Hold all of its connections, or release them. (New ones can come until those have all been held)
 static enum hold_state hold_all(process_t *p, bool hold){
 	enum hold_state all = hold_done;
 	while(grab_lock(&system.p_lock)) ;
-	for(u32 i = 0; i < p->caps->size && all != hold_refused; i++){
+	for(u32 i = 0; i < p->caps->size && (all == hold_done || all == hold_asked); i++){
 		const cap_t *c = &p->caps->table[i];
 		if(c->kernel.type != ipc_cap_t && c->kernel.type != far_process_cap_t && c->kernel.type != control_cap_t){
 			continue;
@@ -207,7 +210,7 @@ static enum hold_state hold_all(process_t *p, bool hold){
 			net_release(c->info.ico, side);
 			continue;
 		}
-		net_hold(c->info.ico, side);
+		net_hold(c->info.ico, side, wanted.name);
 		const enum hold_state state = net_hold_state(c->info.ico, side);
 		if(state != hold_done){
 			all = state;
@@ -286,7 +289,7 @@ static bool next_state(process_t *p, u32 *result){
 	}
 	switch(wanted.state){
 		case move_asking:
-			net_move_ask(wanted.machine, count_pages(p));
+			net_move_ask(p, wanted.machine, count_pages(p));
 			wanted.waiting = true;
 			wanted.state = move_stopping;
 			return false;
@@ -299,7 +302,7 @@ static bool next_state(process_t *p, u32 *result){
 				*result = move_busy;
 				return late;
 			}
-			*result = can_move(p, wanted.machine); // (it could have changed)
+			*result = can_move(p); // (it could have changed)
 			if(*result != move_done){
 				return true;
 			}
@@ -324,6 +327,9 @@ static bool next_state(process_t *p, u32 *result){
 				case hold_asked:
 					*result = move_silent;
 					return late;
+				case hold_unreachable:
+					*result = move_unreachable;
+					return true;
 				default:
 					*result = move_busy;
 					return true;
@@ -361,6 +367,9 @@ static void finish_move(u32 result){
 	if(wanted.asker != NULL){
 		wanted.asker->moved = result;
 		wanted.asker->moving = false;
+		wanted.asker->move_answered = true;
+	}else if(wanted.asker_name != 0){
+		net_move_result(wanted.asker_name, wanted.number, result);
 	}
 	wanted.process = NULL;
 	wanted.asker = NULL;
@@ -385,24 +394,12 @@ void process_move_ended(const process_t *p){
 	}
 }
 
-u32 process_move( cap_id cap , u32 machine , bool again ){
-	thread_t *t = running_thread();
-	if(again){
-		if(t->moving){ // (it was something else that woke it)
-			net_wait();
-		}
-		return t->moved;
-	}
-	if(cap_far_process(cap) != NULL){
-		return move_failed; // (not yet)
-	}
-	process_t *p = (cap.id == 0) ? running_proc() : running_proc()->caps->table[cap.split.index].info.process;
-	const u32 can = can_move(p, BADHOST);
+u32 process_move_start( process_t *p , u32 machine , u32 asker , u32 number ){
+	const u32 can = can_move(p);
+	const net_id to = net_find_machine(machine);
 	if(can != move_done){
 		return can;
-	}
-	const net_id to = net_find_machine(machine);
-	if(net_is_us(machine)){
+	}else if(net_is_us(machine)){
 		return move_done; // (it's there already)
 	}else if(to == BADHOST && machine != 0){
 		return move_no_machine;
@@ -411,12 +408,42 @@ u32 process_move( cap_id cap , u32 machine , bool again ){
 	}
 	// (this starts as soon as this thread's stopped)
 	wanted.process = p;
-	wanted.asker = t;
+	wanted.asker = (asker == 0) ? running_thread() : NULL;
+	wanted.asker_name = asker;
+	wanted.number = number;
+	wanted.name = machine;
 	wanted.machine = to;
 	wanted.state = (to == BADHOST) ? move_stopping : move_asking;
 	wanted.waiting = false;
 	wanted.since = get_time();
-	t->moving = true;
-	net_wait();
-	return move_failed; // (nobody gets this)
+	switch_threads = true;
+	return move_started;
+}
+
+u32 process_move( cap_id cap , u32 machine , bool again ){
+	thread_t *t = running_thread();
+	if(again && t->move_answered){
+		t->move_answered = false;
+		return t->moved;
+	}else if(again && t->moving){ // (it was something else that woke it)
+		net_wait();
+		return move_failed; // (nobody gets this)
+	}
+	ipc_cap_object_t *ico = cap_far_process(cap);
+	if(ico != NULL){
+		if(!ico->held[!ipc_object_end(ico, t->process, cap)]){ // (or someone else is moving it now)
+			net_move_please(ico, machine);
+		}
+		net_wait();
+		return move_failed;
+	}
+	if(cap.id != 0 && !cap_check(cap, process_cap_t)){
+		return move_failed; // (it's ended, while we were waiting)
+	}
+	const u32 started = process_move_start((cap.id == 0) ? t->process : t->process->caps->table[cap.split.index].info.process, machine, 0, 0);
+	if(started == move_started){
+		t->moving = true;
+		net_wait();
+	}
+	return started;
 }
