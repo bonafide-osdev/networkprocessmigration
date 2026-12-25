@@ -61,6 +61,12 @@ typedef struct task_fpu_s {
 	u32 data[128]; // all the data from the fpu && sse (512bytes)
 } __attribute__((aligned(16))) task_fpu_t;
 
+// What a thread that isn't running has, that depends on the processor (see task/move.c)
+#define ARCH_THREAD_SAVED \
+	task_stack_t registers; \
+	bool has_fpu; \
+	task_fpu_t fpu; // (if it's used it)
+
 typedef struct tss_s {
 	u32 prev;
 	u32 esp0;

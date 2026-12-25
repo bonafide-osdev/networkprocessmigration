@@ -96,15 +96,22 @@ void wait_on(thread_queue_t *q){
 	switch_threads = true;
 }
 
-void sleep_until(time_t time){
-	thread_t *t = running_thread();
+void sleep_thread(thread_t *t, time_t time){
 	thread_t *before = sleeping.first;
 	while(before != NULL && before->sleep_till <= time){
 		before = before->next;
 	}
 	t->sleep_till = time;
 	queue_insert(&sleeping, t, before);
+}
+
+void sleep_until(time_t time){
+	sleep_thread(running_thread(), time);
 	switch_threads = true;
+}
+
+bool is_asleep(const thread_t *t){
+	return t->queue == &sleeping;
 }
 
 void pause_thread(thread_t *t){

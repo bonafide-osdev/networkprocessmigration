@@ -27,9 +27,6 @@
 #define ASK_DONE 1
 #define ASK_FAILED 2
 
-// Leave some memory (in pages) for the kernel, and whatever's running already
-#define SPARE_PAGES 64
-
 bool net_wait(void){
 	running_thread()->again = true;
 	wait_on(&running_proc()->ipc_queue);
@@ -120,15 +117,6 @@ void net_forget_thread(process_t *p, thread_t *t){
 	}
 }
 
-static bool is_empty(pointer page){
-	const u32 *data = (const u32 *)page;
-	size_t i = 0;
-	while(i < PAGE_SIZE / sizeof(u32) && data[i] == 0){
-		i++;
-	}
-	return i == PAGE_SIZE / sizeof(u32);
-}
-
 // Send some of our pages. false: there's no memory
 static bool send_pages(ipc_cap_object_t *ico, pointer start, pointer lstart, size_t pages, bool read_only){
 	// (send_frame has its own copy too. If that has no memory, there's no network)
@@ -144,7 +132,7 @@ static bool send_pages(ipc_cap_object_t *ico, pointer start, pointer lstart, siz
 	for(size_t i = 0; i < pages; i++){
 		const pointer from = lstart + i * PAGE_SIZE;
 		// (one that's never been used isn't there)
-		if(!paging_mapped(from) || is_empty(from)){
+		if(!paging_mapped(from) || page_is_empty((const void *)from)){
 			m->empty |= 1u << i;
 		}else{
 			memcpy(to, (void *)from, PAGE_SIZE);
@@ -238,22 +226,6 @@ void recv_process(net_id machine, const net_frame_t *f){
 	answer(ico, true);
 }
 
-// Put a copy of this page in a process
-static bool give_page(process_t *p, pointer start, const u8 *data, bool read_only){
-	process_t *me = running_proc();
-	void *copy = virt_valloc(PAGE_SIZE);
-	if(copy == NULL){
-		return false;
-	}
-	memcpy(copy, data, PAGE_SIZE);
-	const pointer page = paging_phys_addr((pointer)copy);
-	running_proc() = p; // (paging_map works on the running process)
-	const bool ok = paging_map(start, page, USER_MODE | PRESENT | (read_only ? 0 : WRITABLE));
-	running_proc() = me;
-	virt_free((pointer)copy); // (the process has it now)
-	return ok;
-}
-
 void recv_map(ipc_cap_object_t *ico, const net_frame_t *f){
 	const net_map_t *m = (const net_map_t *)(f + 1);
 	const u8 *data = (const u8 *)(m + 1);
@@ -265,7 +237,7 @@ void recv_map(ipc_cap_object_t *ico, const net_frame_t *f){
 	}
 	for(size_t i = 0; ok && i < m->pages; i++){
 		if(!(m->empty & (1u << i))){ // (or it's all 0s when it's first used)
-			ok = left >= PAGE_SIZE && give_page(ico->proc[0], m->start + i * PAGE_SIZE, data, m->read_only);
+			ok = left >= PAGE_SIZE && process_give_page(ico->proc[0], m->start + i * PAGE_SIZE, data, m->read_only);
 			data += PAGE_SIZE;
 			left -= PAGE_SIZE;
 		}

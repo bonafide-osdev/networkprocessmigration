@@ -37,6 +37,9 @@ typedef struct thread_s {
 	bool making_again;
 	size_t sent; // how much of what it's mapping in a process on another machine is there
 
+	bool moving; // it's asked for a process to be moved, and that hasn't been done yet
+	u32 moved; // how it went (enum move_result)
+
 	time_t sleep_till;
 
 	// The queue that it's on, and its place there. (NULL: it's running, or parked)
@@ -75,6 +78,7 @@ typedef struct process_s {
 	bool orphan; // that's lost, so i have to end
 	bool finished; // i'm on system.finished, which has the next one
 	struct process_s *next_finished;
+	s64 clock; // how far my time is from this machine's (if i've come from another one)
 	struct io_range_s *ports; // which I/O ports it has
 	u32 tied; // why i can't go to another machine (see enum move_tied)
 	char description[PROCESS_DESCRIPTION_LENGTH + 1]; // what i am, for debugging
@@ -122,10 +126,20 @@ enum move_result {
 	move_failed, // this kernel can't do it (yet)
 	move_done,
 	move_is_tied, // it has something that belongs to this machine
-	move_no_machine // there isn't one with that number
+	move_no_machine, // there isn't one with that number
+	move_no_memory, // it doesn't have room
+	move_busy // it's waiting for another machine to do something: it can be moved once it has
 };
 #define MOVE_WHY_SHIFT 8
-u32 process_move( cap_id cap , net_id machine );
+// (if machine is 0, it's taken apart and put together again on this one, which is what the tests do)
+u32 process_move( cap_id cap , net_id machine , bool again );
+// Do what process_move asked for, if anything has (once nothing's running)
+void process_move_now(void);
+// This thread's gone, so it won't find out
+void process_move_forget(thread_t *t);
+// Put a copy of this page in a process. false: there's no memory
+bool process_give_page(process_t *p, pointer start, const void *data, bool read_only);
+bool page_is_empty(const void *page); // is it all 0 ?
 // End everything that's running here for a machine (or for any: ALLHOST)
 void process_end_all(net_id home);
 
@@ -145,7 +159,23 @@ pointer kstack_alloc(void);
 void kstack_free(pointer addr);
 bool task_init(void);
 
+// A thread that's being moved
+typedef struct thread_saved_s {
+	cap_id id;
+	bool paused;
+	bool again;
+	bool asleep;
+	bool asked; // it's the one that asked for this
+	time_t sleep; // for how much longer
+	size_t sent;
+	pointer data;
+	ARCH_THREAD_SAVED
+} thread_saved_t;
+
 // stuff from arch
+void arch_thread_save(const thread_t *t, thread_saved_t *to);
+// A thread like that, which isn't on a queue. (NULL: there's no memory)
+thread_t *arch_thread_load(process_t *p, const thread_saved_t *from);
 void thread_load(thread_t *t);
 process_t *arch_process_create(bool kernel);
 void arch_process_delete(process_t *p);

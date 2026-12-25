@@ -176,6 +176,8 @@ bool cpuid_check_flag(u8 id);
 
 bool fpu_init(void);
 void fpu_use(void); // for a thread that hasn't
+void fpu_copy(const thread_t *t, task_fpu_t *to); // (it has some)
+bool fpu_give(thread_t *t, const task_fpu_t *from); // (it hasn't. false: there's no memory)
 void fpu_save(void);
 void fpu_restore(void);
 void fpu_fault(void);

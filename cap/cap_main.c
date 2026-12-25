@@ -506,3 +506,83 @@ void cap_delete_thread(process_t *p, thread_t *t){
 		}
 	}
 }
+
+// Moving a process: all of its caps go, and they have the same ids there
+
+void cap_save_all(const process_t *p, cap_saved_t *to){
+	for(u32 i = 0; i < p->caps->size; i++){
+		const cap_t *c = &p->caps->table[i];
+		to[i] = (cap_saved_t){ .id = c->id, .type = c->kernel.type, .told = c->told };
+		if(c->kernel.type == free_cap_t){
+			to[i].info.next = c->info.free.next;
+		}else if(c->kernel.type != dead_cap_t){
+			to[i].info.object = c->info.ico; // (or any of the others)
+		}
+	}
+}
+
+static thread_t *find_thread(const process_t *p, cap_id id){
+	for(size_t i = 0; i < p->rtc; i++){
+		if(p->thread[i]->id.id == id.id){
+			return p->thread[i];
+		}
+	}
+	return NULL;
+}
+
+bool cap_load_all(process_t *p, const cap_saved_t *from, u32 size, cap_id first_free){
+	while(p->caps->size < size){ // (it's a page bigger each time, as the other one was)
+		if(!expand_table(p->caps)){
+			return false;
+		}
+	}
+	for(u32 i = 0; i < size; i++){
+		cap_t *c = &p->caps->table[i];
+		c->id = from[i].id;
+		c->kernel.type = from[i].type;
+		c->told = from[i].told;
+		if(from[i].type == free_cap_t){
+			c->info.free.next = from[i].info.next;
+		}else if(from[i].type == thread_cap_t){
+			c->info.thread = find_thread(p, from[i].id);
+			atomic_inc(&c->k_ref_count);
+		}else{
+			c->info.ico = from[i].info.object;
+		}
+	}
+	p->caps->first_free_cap = first_free;
+	return true;
+}
+
+void cap_forget_all(process_t *p){
+	for(u32 i = 0; i < p->caps->size; i++){
+		p->caps->table[i].kernel.type = dead_cap_t;
+	}
+}
+
+// (with system.p_lock)
+void cap_take_all(process_t *to, process_t *from){
+	for(u32 i = 0; i < from->caps->size; i++){
+		const cap_t *c = &from->caps->table[i];
+		const enum cap_type type = c->kernel.type;
+		if(type == ipc_cap_t || type == far_process_cap_t || type == control_cap_t){
+			c->info.ico->proc[ipc_object_end(c->info.ico, from, c->id)] = to;
+		}
+		if(type == control_cap_t){
+			from->users--;
+			process_use(to);
+		}
+	}
+	cap_forget_all(from);
+	// Whoever has a cap for the process (which can be itself) has one for the new one now
+	for(u32 i = 0; i < system.process_count; i++){
+		const cap_table_t *t = process_at(i)->caps;
+		for(u32 j = 0; j < t->size; j++){
+			if(t->table[j].kernel.type == process_cap_t && t->table[j].info.process == from){
+				t->table[j].info.process = to;
+				from->users--;
+				process_use(to);
+			}
+		}
+	}
+}

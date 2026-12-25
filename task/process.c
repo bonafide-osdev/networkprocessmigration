@@ -77,6 +77,7 @@ void process_end_all( net_id home ){
 }
 
 void process_collect(void){
+	process_move_now();
 	while(system.orphans){
 		system.orphans = false;
 		for(u32 i = 0; i < system.process_count; i++){
@@ -174,5 +175,29 @@ bool process_map( cap_id cap , pointer start , pointer lstart , size_t size , bo
 		ok = paging_map(start + i , page , USER_MODE | PRESENT);
 		running_proc() = me;
 	}
+	return ok;
+}
+
+bool page_is_empty(const void *page){
+	const u32 *data = page;
+	size_t i = 0;
+	while(i < PAGE_SIZE / sizeof(u32) && data[i] == 0){
+		i++;
+	}
+	return i == PAGE_SIZE / sizeof(u32);
+}
+
+bool process_give_page(process_t *p, pointer start, const void *data, bool read_only){
+	process_t *me = running_proc();
+	void *copy = virt_valloc(PAGE_SIZE);
+	if(copy == NULL){
+		return false;
+	}
+	memcpy(copy, data, PAGE_SIZE);
+	const pointer page = paging_phys_addr((pointer)copy);
+	running_proc() = p; // (paging_map works on the running process)
+	const bool ok = paging_map(start, page, USER_MODE | PRESENT | (read_only ? 0 : WRITABLE));
+	running_proc() = me;
+	virt_free((pointer)copy); // (the process has it now)
 	return ok;
 }

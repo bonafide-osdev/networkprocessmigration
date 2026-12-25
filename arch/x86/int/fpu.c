@@ -73,6 +73,19 @@ void fpu_use(void){
 	fpu_load(&fpu_clean);
 }
 
+// For a thread that isn't running (see task/move.c)
+void fpu_copy(const thread_t *t, task_fpu_t *to){
+	memcpy(to, fpu_state((thread_t *)t), sizeof(task_fpu_t));
+}
+
+bool fpu_give(thread_t *t, const task_fpu_t *from){
+	t->fpu_data = virt_malloc(sizeof(task_fpu_t) + 8);
+	if(t->fpu_data != NULL){
+		memcpy(fpu_state(t), from, sizeof(task_fpu_t));
+	}
+	return t->fpu_data != NULL;
+}
+
 // Call these before and after switching threads
 void fpu_save(void){
 	if(!has_fpu_state()){

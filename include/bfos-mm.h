@@ -19,6 +19,7 @@ bool phys_grab_range(pointer address, size_t size); // (free each page of it whe
 unsigned int phys_reference(pointer page);
 unsigned int phys_refcount(pointer page);
 u32 phys_unused(void); // how many pages are free ?
+#define SPARE_PAGES 64 // leave this many for the kernel, and whatever's running already
 
 bool mm_init(void);
 
@@ -65,6 +66,10 @@ pointer paging_create_table(void);
 void paging_free_table(pointer table);
 // Have a page table for the SHARE_SIZE bytes at virt, in place of what's there (0: nothing)
 void paging_share_table(pointer page_directory, pointer virt, pointer table);
+// Look through a program's memory: which is the first page that's there, from this address on ? (0: there aren't any more)
+// page is its physical address, which paging_look can show what's in. (Until the next call of either)
+pointer paging_next_page(pointer page_directory, pointer from, pointer *page, bool *read_only);
+const void *paging_look(pointer page);
 // Free everything in a page directory that's a program's, and then the page directory itself
 void paging_empty_dir(pointer page_directory);
 void paging_free_dir(pointer page_directory);

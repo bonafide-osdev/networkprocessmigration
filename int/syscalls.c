@@ -192,7 +192,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			break;
 		case 29: // get_time( *time );
 			if( check_addr(a , sizeof(time_t)) ){
-				*(time_t *)a = get_time();
+				*(time_t *)a = get_time() + running_proc()->clock;
 				return true;
 			} else {
 				return false;
@@ -237,7 +237,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			process_kill( running_proc() );
 			break;
 		case 40: // process_move( cap , machine ); (cap can be 0)
-			return (a == 0 || check_cap(a , process_cap_t)) ? process_move( (cap_id){ a } , b ) : move_failed;
+			return (a == 0 || check_cap(a , process_cap_t)) ? process_move( (cap_id){ a } , b , again ) : move_failed;
 			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);

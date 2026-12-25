@@ -5,6 +5,7 @@
 
 #include "bfos-all.h"
 #include "local.h"
+#include "int/local.h"
 
 void thread_load(thread_t *t){
 	if(t->process->page_directory != read_cr3()){
@@ -88,9 +89,25 @@ void arch_process_delete(process_t *p){
 	free_process(p);
 }
 
+// Put a thread in its process's list. (list is new, and has room for it)
+static void add_thread(process_t *p, thread_t *t, thread_t **list){
+	while(grab_lock(&p->lock)) ;
+	size_t i;
+	for(i = 0; i < p->rtc; i++){ // copy the old threads into the new list
+		list[i] = p->thread[i];
+	}
+	list[i] = t;
+	if(p->thread != NULL){
+		virt_free((pointer)p->thread);
+	}
+	p->thread = list;
+	p->rtc++;
+	release_lock(&p->lock);
+	process_use(p);
+}
+
 // (NULL: there's no memory, or the process has ended)
 cap_t *arch_thread_create(process_t *p, pointer start, pointer stack){
-	size_t i;
 	if(p == NULL || p->dead){
 		return NULL;
 	}
@@ -140,20 +157,40 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack){
 #undef r
 	}
 
-	while(grab_lock(&p->lock)) ;
-	for(i = 0; i < p->rtc; i++){ // copy the old threads into the new list
-		list[i] = p->thread[i];
-	}
-	list[i] = t;
-	if(p->thread != NULL){
-		virt_free((pointer)p->thread);
-	}
-	p->thread = list;
-	p->rtc++;
-	release_lock(&p->lock);
-	process_use(p);
+	add_thread(p, t, list);
 	enqueue_thread(t);
 	return c;
+}
+
+void arch_thread_save(const thread_t *t, thread_saved_t *to){
+	to->registers = t->kernel_stack;
+	to->has_fpu = (t->fpu_data != NULL);
+	if(to->has_fpu){
+		fpu_copy(t, &to->fpu);
+	}
+}
+
+thread_t *arch_thread_load(process_t *p, const thread_saved_t *from){
+	thread_t *t = virt_malloc(sizeof(thread_t));
+	thread_t **list = virt_malloc(sizeof(thread_t *) * (p->rtc + 1));
+	if(t != NULL){
+		memset(t, 0, sizeof(thread_t));
+	}
+	if(t == NULL || list == NULL || (from->has_fpu && !fpu_give(t, &from->fpu))){
+		if(t != NULL){
+			virt_free((pointer)t);
+		}
+		if(list != NULL){
+			virt_free((pointer)list);
+		}
+		return NULL;
+	}
+	t->process = p;
+	t->lock = initial_lock;
+	t->kernel_stack = from->registers;
+	t->user_stack = from->registers.esp; // (only the kernel's own use this)
+	add_thread(p, t, list);
+	return t;
 }
 
 void arch_thread_delete(thread_t *t){
@@ -162,6 +199,7 @@ void arch_thread_delete(thread_t *t){
 	while(grab_lock(&system.p_lock)) ;
 	while(grab_lock(&p->lock)) ;
 	release_lock(&system.p_lock);
+	process_move_forget(t);
 	cap_delete_thread(p, t);
 	while(i < p->rtc && p->thread[i] != t) i++;
 	if(i < p->rtc){ // take it out of the list

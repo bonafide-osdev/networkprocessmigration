@@ -91,6 +91,23 @@ cap_t *cap_create_r(ipc_cap_object_t *ico);
 void cap_delete_r(cap_id cap);
 // Find one of those (NULL: there isn't one)
 ipc_cap_object_t *cap_find_r(cap_id cap);
+// One in a process that's being moved (see task/move.c)
+typedef struct cap_saved_s {
+	cap_id id;
+	enum cap_type type;
+	bool told;
+	union {
+		cap_id next; // (free ones)
+		void *object; // what it's for. (A thread's is found by its id)
+	} info;
+} cap_saved_t;
+// Save a process's table (there's room for all of it), and make that another's. false: there's no memory.
+// It's only a copy: they aren't the second one's until cap_take_all, which can't go wrong. If that isn't called, cap_forget_all is,
+// for the one that doesn't have them
+void cap_save_all(const struct process_s *p, cap_saved_t *to);
+bool cap_load_all(struct process_s *p, const cap_saved_t *from, u32 size, cap_id first_free);
+void cap_take_all(struct process_s *to, struct process_s *from);
+void cap_forget_all(struct process_s *p);
 // Give an end of a connection that nobody has to a process. Returns the id it has there. (0: it
 // can't have it, so that end's closed. This is with system.p_lock)
 cap_id cap_give_end(ipc_cap_object_t *ico, int side, struct process_s *p, enum cap_type type);

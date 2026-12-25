@@ -9,3 +9,5 @@ thread_t *find_runnable(void);
 void dequeue_thread(thread_t *t); // from whichever one it's on, if any
 void pause_thread(thread_t *t);
 void resume_thread(thread_t *t);
+void sleep_thread(thread_t *t, time_t time); // (it isn't on a queue)
+bool is_asleep(const thread_t *t);

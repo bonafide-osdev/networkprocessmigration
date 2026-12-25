@@ -240,6 +240,26 @@ pointer paging_create_dir(void){
 	return page_directory;
 }
 
+pointer paging_next_page(pointer page_directory, pointer from, pointer *page, bool *read_only){
+	for(u32 i = from / 0x400000; i < 1023; i++){
+		const pointer table = look_at(WINDOW_DIR, page_directory)[i];
+		const pointer *entries = (table & PRESENT) ? look_at(WINDOW_TABLE, table & PAGE_MASK) : NULL;
+		for(u32 j = (from % 0x400000) / PAGE_SIZE; entries != NULL && j < 1024; j++){
+			if(entries[j] & PRESENT){
+				*page = entries[j] & PAGE_MASK;
+				*read_only = !(entries[j] & WRITABLE);
+				return i * 0x400000 + j * PAGE_SIZE;
+			}
+		}
+		from = 0; // (the next table's from its start)
+	}
+	return 0;
+}
+
+const void *paging_look(pointer page){
+	return look_at(WINDOW_TABLE, page);
+}
+
 void paging_empty_dir(pointer page_directory){
 	pointer *entries = look_at(WINDOW_DIR, page_directory);
 	if(read_cr3() == page_directory){ // (it can be about to be freed)
