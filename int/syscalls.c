@@ -239,6 +239,9 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 40: // process_move( cap , machine ); (cap can be 0)
 			return (again || a == 0 || check_cap(a , process_cap_t)) ? process_move( (cap_id){ a } , b , again ) : move_failed;
 			break;
+		case 41: // memory_unused( );
+			return phys_unused();
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;
