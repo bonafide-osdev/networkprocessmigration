@@ -88,7 +88,7 @@ static enum turn take_turn(ipc_cap_object_t *ico){
 		ico->asker = NULL;
 		return turn_failed;
 	}
-	if(ico->asks != ico->answers || (ico->asker != NULL && ico->asker != t)){
+	if(ico->held[far_end(ico)] || ico->asks != ico->answers || (ico->asker != NULL && ico->asker != t)){
 		return turn_wait;
 	}
 	if(ico->asker == NULL){
@@ -185,7 +185,9 @@ bool net_process_start(cap_id cap, pointer start, pointer stack, bool again){
 void net_process_kill(cap_id cap){
 	while(grab_lock(&system.p_lock)) ;
 	ipc_cap_object_t *ico = cap_far_process(cap);
-	if(!ipc_object_gone(ico, far_end(ico))){ // (or it's ended already)
+	if(ico->held[far_end(ico)]){
+		ico->late_kill = true;
+	}else if(!ipc_object_gone(ico, far_end(ico))){ // (or it's ended already)
 		send_about(ico, far_end(ico), (net_frame_t){ .type = net_frame_kill }, NULL, NULL);
 	}
 	release_lock(&system.p_lock);

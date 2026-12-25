@@ -37,6 +37,9 @@ typedef struct thread_s {
 	bool making_again;
 	size_t sent; // how much of what it's mapping in a process on another machine is there
 
+	bool unsent; // it's in ipc_send, and hasn't been able to send it yet
+	bool stopped; // it could run, but its process is frozen
+
 	bool moving; // it's asked for a process to be moved, and that hasn't been done yet
 	u32 moved; // how it went (enum move_result)
 
@@ -76,6 +79,7 @@ typedef struct process_s {
 	u32 ended_order; // when that was (see next_order)
 	net_id home; // the machine that i'm running for (BADHOST: this one)
 	bool orphan; // that's lost, so i have to end
+	bool frozen; // i'm being moved, so my threads don't run (see move.c)
 	bool finished; // i'm on system.finished, which has the next one
 	struct process_s *next_finished;
 	s64 clock; // how far my time is from this machine's (if i've come from another one)
@@ -128,13 +132,18 @@ enum move_result {
 	move_is_tied, // it has something that belongs to this machine
 	move_no_machine, // there isn't one with that number
 	move_no_memory, // it doesn't have room
-	move_busy // it's waiting for another machine to do something: it can be moved once it has
+	move_busy, // something else is being moved, or it's waiting for another machine to do something
+	move_silent // a machine that it's connected to isn't answering
 };
 #define MOVE_WHY_SHIFT 8
 // (if machine is 0, it's taken apart and put together again on this one, which is what the tests do)
 u32 process_move( cap_id cap , net_id machine , bool again );
 // Do what process_move asked for, if anything has (once nothing's running)
 void process_move_now(void);
+// Is this thread waiting for another machine to do what it's asked ? (It isn't stopped until it has the answer)
+bool thread_is_asking(const thread_t *t);
+// This process has ended, so it can't be moved
+void process_move_ended(const process_t *p);
 // This thread's gone, so it won't find out
 void process_move_forget(thread_t *t);
 // Put a copy of this page in a process. false: there's no memory
@@ -167,6 +176,7 @@ typedef struct thread_saved_s {
 	bool asleep;
 	bool asked; // it's the one that asked for this
 	time_t sleep; // for how much longer
+	bool unsent;
 	size_t sent;
 	pointer data;
 	ARCH_THREAD_SAVED

@@ -62,6 +62,14 @@ struct ipc_cap_object_s *net_new_link(net_id machine, cap_id cid);
 // waiting for it. (false: there's no memory, and it's still here)
 bool net_send_end(struct ipc_cap_object_s *ico, int side, net_id machine, net_end_t *moved);
 void net_send_waiting(const net_end_t *ends, size_t count);
+// Hold a connection, as the process that has this end is being moved (hold.c). Whatever is sent to it waits, wherever that's
+// from, and what's been sent has got here once net_hold_state says so
+enum hold_state { hold_none, hold_asked, hold_done, hold_refused };
+void net_hold(struct ipc_cap_object_s *ico, int side);
+// Has our end asked, and hasn't had the answer yet ? (Even if it doesn't want to know now)
+bool net_hold_unanswered(const struct ipc_cap_object_s *ico);
+enum hold_state net_hold_state(const struct ipc_cap_object_s *ico, int side);
+void net_release(struct ipc_cap_object_s *ico, int side);
 // Processes on other machines (process.c). What's here is the same as for one that's on this one,
 // other than that the thread waits. again: it has been, and this is the same system call
 cap_id net_process_create(net_id machine, bool again); // (0: it can't be done)

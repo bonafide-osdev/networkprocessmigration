@@ -10,6 +10,7 @@ typedef struct ipc_mesg_s {
 	size_t done, cdone; // how much of them has been received
 	struct ipc_mesg_s *next; // next mesg (if any)
 	u32 order; // when it was sent (see next_order)
+	bool sent; // if it's for another machine: it's gone there
 	cap_id *caps; // list of caps, whose ids are the receiver's already (after the data)
 	u8 data[];
 } ipc_mesg_t;
@@ -31,6 +32,16 @@ typedef struct ipc_cap_object_s {
 	u32 asks, answers; // how many times that's happened
 	bool told[2]; // has it been told that the other end's gone ?
 	u32 gone_order; // when an end went
+	// These are for when an end's process is being moved (see net/hold.c)
+	bool held[2]; // this end's is: nothing goes to it until it's released
+	u32 hold, answered; // which time that is, and which was the last one that's been answered
+	bool asked; // we're waiting for the machine that has the other end to say that it's held it
+	bool refused; // or it's said no
+	u32 passed[2]; // the last time that this end asked, if we passed that on and there's no answer yet, and
+	bool passing[2]; // whether it still wants to know
+	u32 late_received[2]; // what to say to it once it's released: how many messages have been received here,
+	bool late_kill; // that the process has to end,
+	bool late_close; // and that the other end's gone
 	lock lock; // (grab system.p_lock first, so that it isn't freed meanwhile)
 } ipc_cap_object_t;
 
@@ -47,11 +58,11 @@ typedef struct ipmm_cap_object_s {
 
 // stuff used by syscalls.c
 // (the caps in 'transfer', if any, go with the message: see libos's syscalls.c)
-// The last two can have to wait for a message: then the thread's 'again' is set, and
-// the system call is done again when there's something new (see syscall_do)
+// These can all have to wait: then the thread's 'again' is set, and the system call is done
+// again when there's something new (see syscall_do)
 bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max );
 size_t ipc_recv( cap_id *cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool block );
-size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool sent );
+size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool again );
 
 // (cap_create_us makes one. The addresses are of where to put each detail: endian is a bool, for
 // if the other end's a machine that stores numbers the other way around)
@@ -77,6 +88,8 @@ bool ipc_object_gone( const ipc_cap_object_t *ico , int side );
 void ipc_object_add( ipc_cap_object_t *ico , int side , ipc_mesg_t *im );
 // A new message, with room for this. (NULL if there's no memory)
 ipc_mesg_t *ipc_mesg_create( size_t size , size_t caps );
+// Does a message that has these caps in it have to wait, as one of the ends that it's about is held ?
+bool ipc_is_held( cap_id cap , const cap_id *transfer , size_t transfer_max );
 // Take the first message off this end's queue
 ipc_mesg_t *ipc_object_take( ipc_cap_object_t *ico , int side );
 // Free some messages (the caps that are in them aren't)

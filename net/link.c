@@ -61,11 +61,16 @@ void send_about(ipc_cap_object_t *ico, int side, net_frame_t f, const net_end_t 
 }
 
 void net_send_mesg(ipc_cap_object_t *ico, int side, ipc_mesg_t *im, const net_end_t *ends){
+	im->sent = true;
 	send_about(ico, side, (net_frame_t){ .type = net_frame_mesg, .info = im->done,
 		.count = (ends != NULL) ? im->clen : 0, .size = im->len }, ends, im->data);
 }
 
 void net_send_received(ipc_cap_object_t *ico, int side){
+	if(ico->held[side]){
+		ico->late_received[side]++;
+		return;
+	}
 	send_about(ico, side, (net_frame_t){ .type = net_frame_received }, NULL, NULL);
 }
 
@@ -176,6 +181,7 @@ static ipc_cap_object_t *take_end(net_id machine, const net_end_t *ends, size_t 
 	if(join){
 		cap_delete_r(ico->cap[*side]);
 		ico->link[*side] = (net_link_t){ .machine = BADHOST };
+		net_hold_home(ico, *side);
 		if(ico->mesgs[*side] != NULL && e->done < ico->mesgs[*side]->len){
 			ico->mesgs[*side]->done = e->done;
 		}
@@ -318,6 +324,8 @@ bool net_recv(net_id machine, pointer data, size_t size){
 		close_link(ico, side);
 	}else if(f->type == net_frame_link){
 		ico->link[side].cid = f->from;
+	}else if(f->type == net_frame_hold || f->type == net_frame_held || f->type == net_frame_release){
+		recv_hold(ico, side, f);
 	}else if(f->type == net_frame_made){
 		if(ico->proc[!side] != NULL){
 			ico->made.id = f->info;

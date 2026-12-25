@@ -95,6 +95,7 @@ void process_collect(void){
 	while(system.finished != NULL){
 		process_t *p = system.finished;
 		system.finished = p->next_finished;
+		process_move_ended(p);
 		p->dead = true; // (it might never have had a thread)
 		// (whatever was talking to it finds out. This can finish other processes, and
 		// be the last use of this one, which is still marked)
@@ -165,6 +166,9 @@ bool process_map( cap_id cap , pointer start , pointer lstart , size_t size , bo
 	}
 	process_t *me = running_proc();
 	process_t *to = me->caps->table[cap.split.index].info.process;
+	if(to->frozen){
+		return net_wait();
+	}
 	vus_falloc(to, start, size);
 	// (paging_map works on the running process)
 	bool ok = true;

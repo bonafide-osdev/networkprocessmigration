@@ -17,6 +17,9 @@ bool process_thread_create( cap_id cap , pointer start , pointer stack , bool ag
 		return net_process_start(cap, start, stack, again);
 	}
 	process_t *p = running_proc()->caps->table[cap.split.index].info.process;
+	if(p->frozen){
+		return net_wait();
+	}
 	return arch_thread_create(p , start , stack ) != NULL;
 }
 

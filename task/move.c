@@ -12,12 +12,20 @@
 // That's easy to do between two threads' turns, as nothing's in the middle of anything then. A thread is
 // its registers, and if it's waiting for something, it does that system call again (see syscall_do).
 //
+// First its threads are stopped, other than any that are waiting for another machine to do something, which carry on until that's
+// done. Then all of its connections are held (see net/hold.c). Up to there it can still be called off, and then it
+// carries on as it was.
+//
 // (Only on the same machine, so far)
 
-// What there is to do
+#define PATIENCE 500 // how long another machine can take to answer, in 100ths of a second
+
+// What's being moved. (One at a time)
 static struct {
 	process_t *process; // (NULL: nothing)
 	thread_t *asker; // who wants to know (NULL: it's gone)
+	enum { move_starting, move_finishing, move_holding } state;
+	time_t since; // when that was
 } wanted;
 
 // ---- What a process is saved as ----
@@ -51,6 +59,7 @@ static void save_thread(const thread_t *t, thread_saved_t *to){
 	to->asked = (t == wanted.asker);
 	to->asleep = is_asleep(t);
 	to->sleep = (to->asleep && t->sleep_till > get_time()) ? t->sleep_till - get_time() : 0;
+	to->unsent = t->unsent;
 	to->sent = t->sent;
 	to->data = t->data;
 	arch_thread_save(t, to);
@@ -85,6 +94,7 @@ static bool load(process_t *p, const process_saved_t *from){
 		t->id = s->id;
 		t->paused = s->paused;
 		t->again = s->again;
+		t->unsent = s->unsent;
 		t->sent = s->sent;
 		t->data = s->data;
 	}
@@ -147,20 +157,24 @@ static bool copy_memory(process_t *to, const process_t *from){
 
 // ---- Moving it ----
 
-// Is a thread waiting for another machine to do something ?
-static bool is_asking(const process_t *p){
-	for(size_t i = 0; i < p->rtc; i++){
-		if(p->thread[i]->making.id != 0){
-			return true;
-		}
-	}
-	for(u32 i = 0; i < p->caps->size; i++){
+bool thread_is_asking(const thread_t *t){
+	const process_t *p = t->process;
+	bool is = (t->making.id != 0);
+	for(u32 i = 0; i < p->caps->size && !is; i++){
 		const cap_t *c = &p->caps->table[i];
-		if(c->kernel.type == far_process_cap_t && c->info.ico->asker != NULL){
-			return true;
+		is = (c->kernel.type == far_process_cap_t && c->info.ico->asker == t);
+	}
+	return is;
+}
+
+// Has every thread stopped ?
+static bool is_still(const process_t *p){
+	for(size_t i = 0; i < p->rtc; i++){
+		if(thread_is_asking(p->thread[i])){
+			return false;
 		}
 	}
-	return false;
+	return true;
 }
 
 // Is there anything to stop it ? (move_done: no)
@@ -171,7 +185,31 @@ static u32 can_move(const process_t *p){
 	if(p->tied != 0){
 		return move_is_tied | (p->tied << MOVE_WHY_SHIFT);
 	}
-	return is_asking(p) ? move_busy : move_done;
+	return move_done;
+}
+
+// Hold all of its connections, or release them. (New ones can come until those have all been held)
+static enum hold_state hold_all(process_t *p, bool hold){
+	enum hold_state all = hold_done;
+	while(grab_lock(&system.p_lock)) ;
+	for(u32 i = 0; i < p->caps->size && all != hold_refused; i++){
+		const cap_t *c = &p->caps->table[i];
+		if(c->kernel.type != ipc_cap_t && c->kernel.type != far_process_cap_t && c->kernel.type != control_cap_t){
+			continue;
+		}
+		const int side = ipc_object_end(c->info.ico, p, c->id);
+		if(!hold){
+			net_release(c->info.ico, side);
+			continue;
+		}
+		net_hold(c->info.ico, side);
+		const enum hold_state state = net_hold_state(c->info.ico, side);
+		if(state != hold_done){
+			all = state;
+		}
+	}
+	release_lock(&system.p_lock);
+	return all;
 }
 
 static void delete_threads(process_t *p){
@@ -189,6 +227,8 @@ static u32 move_here(process_t *old){
 	if(phys_unused() < count_pages(old) + 3 * (size / PAGE_SIZE + 1) + SPARE_PAGES){
 		return move_no_memory;
 	}
+	thread_t *me = running_thread(); // (or nothing is)
+	running_thread() = old->thread[0]; // (paging_map needs one)
 	process_saved_t *saved = virt_malloc(size);
 	process_t *new = (saved != NULL) ? arch_process_create(false) : NULL;
 	bool ok = (new != NULL && copy_memory(new, old));
@@ -201,8 +241,9 @@ static u32 move_here(process_t *old){
 		cap_take_all(new, old);
 		release_lock(&system.p_lock);
 		start_threads(new, saved);
-		if(running_proc() == old){
-			running_thread() = NULL; // (it's in a queue, as all of them are)
+		hold_all(new, false);
+		if(me != NULL && me->process == old){
+			me = NULL; // (it's in a queue, as all of them are)
 		}
 		wanted.asker = (wanted.asker != NULL && wanted.asker->process == old) ? NULL : wanted.asker; // (it's been told)
 		delete_threads(old);
@@ -211,6 +252,7 @@ static u32 move_here(process_t *old){
 		delete_threads(new);
 		process_end(new);
 	}
+	running_thread() = me;
 	if(saved != NULL){
 		virt_free((pointer)saved);
 	}
@@ -223,14 +265,47 @@ void process_move_forget(thread_t *t){
 	}
 }
 
+// Do the next part of it, if that can be done now. true: that's all, and this is how it went
+static bool next_state(process_t *p, u32 *result){
+	if(p->rtc == 0){ // (it's ended meanwhile)
+		*result = move_failed;
+		return true;
+	}
+	if(wanted.state == move_starting){
+		freeze_threads(p);
+		wanted.state = move_finishing;
+	}
+	const bool late = get_time() - wanted.since >= PATIENCE;
+	if(wanted.state == move_finishing){
+		*result = move_busy;
+		if(!is_still(p)){
+			return late;
+		}
+		wanted.state = move_holding;
+		wanted.since = get_time();
+		*result = can_move(p); // (it could have changed)
+		if(*result != move_done){
+			return true;
+		}
+	}
+	const enum hold_state held = hold_all(p, true);
+	if(held == hold_asked){
+		*result = move_silent;
+		return late;
+	}
+	*result = (held == hold_done) ? move_here(p) : move_busy;
+	return true;
+}
+
 void process_move_now(void){
 	process_t *p = wanted.process;
-	if(p == NULL){
+	u32 result;
+	if(p == NULL || !next_state(p, &result)){
 		return;
 	}
-	u32 result = can_move(p); // (it could have changed)
-	if(result == move_done){
-		result = move_here(p);
+	if(result != move_done){ // it carries on
+		hold_all(p, false);
+		thaw_threads(p);
 	}
 	if(wanted.asker != NULL){
 		wanted.asker->moved = result;
@@ -239,6 +314,16 @@ void process_move_now(void){
 	}
 	wanted.process = NULL;
 	wanted.asker = NULL;
+	// (anything that has a cap for it could be waiting to do something to it)
+	for(u32 i = 0; i < system.process_count; i++){
+		ipc_wake(process_at(i));
+	}
+}
+
+void process_move_ended(const process_t *p){
+	if(wanted.process == p){
+		process_move_now(); // (it has no threads now, so this only tells whoever asked)
+	}
 }
 
 u32 process_move( cap_id cap , net_id machine , bool again ){
@@ -260,9 +345,14 @@ u32 process_move( cap_id cap , net_id machine , bool again ){
 	if(machine != BADHOST){
 		return net_has_machine(machine) ? move_failed : move_no_machine;
 	}
-	// (this is done as soon as this thread's stopped)
+	if(wanted.process != NULL){
+		return move_busy;
+	}
+	// (this starts as soon as this thread's stopped)
 	wanted.process = p;
 	wanted.asker = t;
+	wanted.state = move_starting;
+	wanted.since = get_time();
 	t->moving = true;
 	net_wait();
 	return move_failed; // (nobody gets this)

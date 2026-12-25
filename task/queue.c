@@ -57,6 +57,8 @@ void dequeue_thread(thread_t *t){
 void enqueue_thread(thread_t *t){
 	if(t->paused){
 		t->parked = true;
+	}else if(t->process->frozen && !thread_is_asking(t)){
+		t->stopped = true;
 	}else{
 		queue_insert(&runnable, t, NULL);
 	}
@@ -75,7 +77,7 @@ void wake_threads_first(thread_queue_t *q){
 	while(q->first != NULL){
 		thread_t *t = q->first;
 		dequeue_thread(t);
-		if(t->paused){
+		if(t->paused || t->process->frozen){
 			enqueue_thread(t); // (not until it's resumed)
 		}else{
 			queue_insert(&runnable, t, before);
@@ -108,6 +110,28 @@ void sleep_thread(thread_t *t, time_t time){
 void sleep_until(time_t time){
 	sleep_thread(running_thread(), time);
 	switch_threads = true;
+}
+
+void freeze_threads(process_t *p){
+	p->frozen = true;
+	for(size_t i = 0; i < p->rtc; i++){
+		thread_t *t = p->thread[i];
+		if(t->queue == &runnable){
+			dequeue_thread(t);
+			enqueue_thread(t); // (which stops it)
+		}
+	}
+}
+
+void thaw_threads(process_t *p){
+	p->frozen = false;
+	for(size_t i = 0; i < p->rtc; i++){
+		thread_t *t = p->thread[i];
+		if(t->stopped){
+			t->stopped = false;
+			enqueue_thread(t);
+		}
+	}
 }
 
 bool is_asleep(const thread_t *t){

@@ -291,12 +291,24 @@ static bool create_remote(cap_id cap, cap_id *caps){
 	return net_wait();
 }
 
+// Is this for a process that's being moved ? (Then nothing can be given to it until it has been)
+static bool is_held(cap_id cap){
+	const cap_t *c = &running_proc()->caps->table[cap.split.index];
+	if(cap_check(cap, ipc_cap_t) || cap_far_process(cap) != NULL){
+		return c->info.ico->held[!ipc_object_end(c->info.ico, running_proc(), cap)];
+	}
+	return cap_check(cap, process_cap_t) && c->info.process->frozen;
+}
+
 // Make an IPC or IPMM cap for us, and its other end for them. caps is a
 // cap_id[2]: ours, then theirs. (If cap is 0, both ends are for us)
 bool cap_create_us( cap_id cap , pointer caps , enum cap_type type , size_t size ){
 	if(type != ipc_cap_t && type != ipmm_cap_t){
 		debug_printf("Cannot create cap of this type\n");
 		return false;
+	}
+	if(is_held(cap)){
+		return net_wait();
 	}
 	while(grab_lock(&system.p_lock)) ;
 	int side;

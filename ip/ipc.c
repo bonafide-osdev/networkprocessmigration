@@ -17,17 +17,11 @@ ipc_cap_object_t *ipc_object_create( cap_id caps[2] , process_t *proc[2] ){
 	if(ico == NULL){
 		return NULL;
 	}
+	memset(ico, 0, sizeof(ipc_cap_object_t)); // (there's nothing in it yet)
 	ico->lock = initial_lock;
-	ico->made.id = 0;
-	ico->process = ico->control = false;
-	ico->asker = NULL;
-	ico->asks = ico->answers = 0;
 	for(int i = 0; i < 2; i++){
-		ico->mesgs[i] = NULL; // nothing yet
-		ico->waiting[i] = 0;
 		ico->proc[i] = proc[i];
 		ico->cap[i] = caps[i];
-		ico->told[i] = false;
 		ico->link[i] = (net_link_t){ .machine = BADHOST }; // (see net/link.c)
 	}
 	return ico;
@@ -58,6 +52,7 @@ ipc_mesg_t *ipc_mesg_create( size_t size , size_t caps ){
 		im->clen = caps;
 		im->done = im->cdone = 0;
 		im->next = NULL;
+		im->sent = false;
 		im->caps = (cap_id *)&im->data[(size + 3) & ~3];
 	}
 	return im;
@@ -120,10 +115,14 @@ ipc_mesg_t *ipc_object_close( ipc_cap_object_t *ico , int side ){
 		cap_delete_r(ico->cap[side]);
 	}
 	ico->link[side].machine = BADHOST;
+	ico->held[side] = false; // (nobody's going to release it)
 	ico->gone_order = next_order();
 	release_lock(&ico->lock);
 	if(ico == system.net){
 		net_lost();
+	}else if(ico->link[!side].machine != BADHOST && ico->held[!side]){
+		ico->late_close = true; // (what's waiting for it goes first. See net_release)
+		return waiting;
 	}else if(ico->link[!side].machine != BADHOST){
 		net_send_close(ico, !side);
 		cap_delete_r(ico->cap[!side]);
@@ -169,6 +168,29 @@ static bool can_send(ipc_cap_object_t *ico, int other, size_t needed){
 	return true;
 }
 
+static bool is_end(const cap_t *c){
+	return c->kernel.type == ipc_cap_t || c->kernel.type == far_process_cap_t;
+}
+
+bool ipc_is_held( cap_id cap , const cap_id *transfer , size_t transfer_max ){
+	process_t *p = running_proc();
+	bool held = false;
+	while(grab_lock(&system.p_lock)) ;
+	if(cap_check(cap, ipc_cap_t)){
+		ipc_cap_object_t *ico = p->caps->table[cap.split.index].info.ico;
+		held = transfer_max > 0 && ico->held[!ipc_object_end(ico, p, cap)];
+	}
+	for(size_t i = 0; i < transfer_max && !held; i++){
+		if(cap_check(transfer[i], any_cap_t)){
+			const cap_t *c = &p->caps->table[transfer[i].split.index];
+			held = is_end(c) ? (c->info.ico->held[0] || c->info.ico->held[1] || net_hold_unanswered(c->info.ico))
+				: (c->kernel.type == process_cap_t && c->info.process->frozen);
+		}
+	}
+	release_lock(&system.p_lock);
+	return held;
+}
+
 // The caps are moved to the other end's process as it's sent (a cap that can't
 // be is 0 in the message)
 bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max ){
@@ -181,6 +203,9 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 			debug_printf("CANT SEND CAP 0x%x\n", transfer[i].id);
 			return false;
 		}
+	}
+	if(ipc_is_held(cap, transfer, transfer_max)){
+		return net_wait(); // (nothing's been sent yet. It isn't long)
 	}
 	ipc_mesg_t *im = ipc_mesg_create(size, transfer_max);
 	if(im == NULL){
@@ -215,7 +240,7 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 	}
 	if(ret){
 		ipc_object_add(ico, !me, im);
-		if(machine != BADHOST){
+		if(machine != BADHOST && !ico->held[!me]){
 			net_send_mesg(ico, !me, im, ends);
 		}
 	}else{
@@ -373,11 +398,16 @@ size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , 
 	return len;
 }
 
-// Send a message (unless it's been sent already, and we were waiting for the answer),
+// Send a message (unless we've done that already, and were waiting for the answer),
 // and get the answer in its place
-size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool sent ){
-	if(!sent && !ipc_reply(cap, message, size, transfer, transfer_max)){
-		return 0;
+size_t ipc_send( cap_id cap , pointer message , size_t size , cap_id *transfer , size_t transfer_max , bool again ){
+	thread_t *t = running_thread();
+	if(!again || t->unsent){
+		const bool sent = ipc_reply(cap, message, size, transfer, transfer_max);
+		t->unsent = t->again; // (it has to wait before it can be)
+		if(!sent){
+			return 0;
+		}
 	}
 	return ipc_recv(&cap, message, size, transfer, transfer_max, true);
 }
