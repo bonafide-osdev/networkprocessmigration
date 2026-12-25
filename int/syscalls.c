@@ -221,8 +221,8 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 34: // net_connect( );
 			return net_connect().id;
 			break;
-		case 35: // net_machine_up( machine );
-			return net_machine_up( a ).id;
+		case 35: // net_machine_up( machine , name , our_name );
+			return net_machine_up( a , b , c ).id;
 			break;
 		case 36: // net_machine_gone( machine );
 			return net_machine_gone( a );

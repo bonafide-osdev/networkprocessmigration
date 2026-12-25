@@ -19,7 +19,14 @@ enum net_frame_type {
 	// And these are for moving one: see hold.c
 	net_frame_hold, // don't say anything more about this connection (info: which time)
 	net_frame_held, // we won't, after this (info: the same, and HOLD_REFUSED)
-	net_frame_release // you can again
+	net_frame_release, // you can again
+	// move.c, which says when. (info: which move this is, as the machine that has the process numbers them)
+	net_frame_move_ask, // can you take a process ? (a net_ask_t)
+	net_frame_move_pages, // here's some of its memory (a net_pages_t, and the pages)
+	net_frame_move_state, // and part of the rest (from: how much there is of that, to: where this part goes)
+	net_frame_move_go, // it's yours
+	net_frame_move_cancel, // it isn't coming
+	net_frame_move_answer // to each of those but the last one (from: a move_result)
 };
 
 typedef struct net_frame_s {
@@ -36,6 +43,8 @@ typedef struct net_frame_s {
 #define FIRST_LINK 1
 
 // link.c (all with system.p_lock)
+// Send something to another machine's kernel
+void send_frame(net_id machine, const net_frame_t *f, const net_end_t *ends, const void *data);
 // Send something about a connection, to where this end is
 void send_about(ipc_cap_object_t *ico, int side, net_frame_t f, const net_end_t *ends, const void *data);
 // Which connection is this, that another machine told us about ? And which end is there
@@ -64,6 +73,34 @@ typedef struct net_start_s {
 // This end, which was on another machine, is here now
 void net_hold_home(ipc_cap_object_t *ico, int side);
 void recv_hold(ipc_cap_object_t *ico, int side, const net_frame_t *f);
+
+// This end's process has gone to another machine, which link says, so say what's been held to that one
+void net_hold_moved(ipc_cap_object_t *ico, int side);
+// It's come here, and the other end is on a machine that we passed things on to
+void net_hold_joined(ipc_cap_object_t *ico, int side);
+
+// move.c: moving a process
+#define NET_FEATURES 3
+
+typedef struct net_ask_s {
+	u32 arch;
+	u32 size; // of what a process is sent as, so that a different kernel says no
+	u32 features[NET_FEATURES]; // what our processor can do
+	u32 pages; // how much memory it has
+} net_ask_t;
+
+#define NET_PAGE_READ_ONLY 1
+
+typedef struct net_pages_s {
+	u32 count;
+	pointer pages[NET_MAP_PAGES]; // where they are, and NET_PAGE_READ_ONLY. (The pages come after this)
+} net_pages_t;
+
+#define NET_PAGES_MAX (sizeof(net_pages_t) + NET_MAP_PAGES * PAGE_SIZE)
+#define NET_STATE_PART 0x8000
+
+bool net_move_recv(net_id machine, const net_frame_t *f); // (without system.p_lock)
+void net_move_lost(net_id machine); // (or ALLHOST)
 
 void recv_process(net_id machine, const net_frame_t *f);
 void recv_map(ipc_cap_object_t *ico, const net_frame_t *f);

@@ -170,6 +170,10 @@ void cap_delete_r(cap_id cap){
 	free_cap(system.rcaps, cap);
 }
 
+void cap_free(process_t *p, cap_id cap){
+	free_cap(p->caps, cap);
+}
+
 static void cap_delete(process_t *p, cap_id cap){
 	cap_table_t *t = p->caps;
 	cap_t *c = &t->table[cap.split.index];

@@ -14,6 +14,8 @@ typedef u32 net_id;
 net_id better_host(void);
 
 struct ipc_cap_object_s;
+struct process_s;
+struct thread_s;
 struct ipc_mesg_s;
 
 // An end of an IPC connection that's on another machine. (machine is BADHOST if it isn't)
@@ -37,12 +39,15 @@ typedef struct net_end_s {
 // has to get there, in order and only once, or that machine has to be given up on. What's
 // in it is the kernels' business
 cap_id net_connect(void); // (0: there is one already)
-// We can talk to this machine. Returns a cap to whatever program connects it (0: we can't)
-cap_id net_machine_up( net_id machine );
+// We can talk to this machine. Returns a cap to whatever program connects it (0: we can't). name is what every machine
+// calls it (cluster's id for it), and our_name is the same for us
+cap_id net_machine_up( net_id machine , u32 name , u32 our_name );
 // Or we can't any more: everything there is gone, as far as we're concerned
 bool net_machine_gone( net_id machine );
-// Is there one with this number ?
-bool net_has_machine( net_id machine );
+// Which machine has this name ? (BADHOST: none that we can talk to. That includes us: see net_is_us)
+net_id net_find_machine( u32 name );
+bool net_is_us( u32 name );
+u32 net_name_of( net_id machine ); // (BADHOST: us)
 // Something has come from a machine. false: it makes no sense (or there's no memory), so it should
 // be given up on
 bool net_recv( net_id machine , pointer data , size_t size );
@@ -70,14 +75,23 @@ void net_hold(struct ipc_cap_object_s *ico, int side);
 bool net_hold_unanswered(const struct ipc_cap_object_s *ico);
 enum hold_state net_hold_state(const struct ipc_cap_object_s *ico, int side);
 void net_release(struct ipc_cap_object_s *ico, int side);
+// Moving a process there (move.c). One at a time, and in this order. Each of these but net_move_go has an answer, or says that it can't
+// be done. Up to that one, net_move_cancel can be called instead
+bool net_move_possible(const struct process_s *p, net_id machine); // is everything that it's connected to there, or here ?
+void net_move_ask(net_id machine, size_t pages); // can it take one with this many pages ?
+bool net_move_answer(u32 *answer); // is there one yet ? (Then it's a move_result)
+bool net_move_pages(const struct process_s *p, pointer *at, u32 *result); // send some, from here on (0: that was all of them). true: there are no more
+u32 net_move_state(struct process_s *p); // and the rest, once its connections are held (move_done: it's been sent)
+void net_move_go(struct process_s *p); // it's gone. It has no caps now, and its threads can't run again
+void net_move_cancel(void);
+void net_move_over(void); // that's the last answer
+void net_move_check(void); // get rid of any that were coming from a machine that's lost
 // Processes on other machines (process.c). What's here is the same as for one that's on this one,
 // other than that the thread waits. again: it has been, and this is the same system call
 cap_id net_process_create(net_id machine, bool again); // (0: it can't be done)
 bool net_process_map(cap_id cap, pointer start, pointer lstart, size_t size, bool read_only, bool again);
 bool net_process_start(cap_id cap, pointer start, pointer stack, bool again);
 void net_process_kill(cap_id cap); // (it doesn't wait)
-struct process_s;
-struct thread_s;
 void net_forget_thread(struct process_s *p, struct thread_s *t); // it's gone, so it won't get its answer
 // Wait for another machine: this thread does the same system call again when there's news.
 // (Returns false)

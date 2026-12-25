@@ -20,7 +20,7 @@
 //
 // (All of this is with system.p_lock)
 
-static void send_frame(net_id machine, const net_frame_t *f, const net_end_t *ends, const void *data){
+void send_frame(net_id machine, const net_frame_t *f, const net_end_t *ends, const void *data){
 	if(system.net == NULL || system.net->link[1].machine != NET_KERNEL || machine == NET_KERNEL){
 		return; // (all of the other machines are about to be gone)
 	}
@@ -295,10 +295,13 @@ static bool from_net_program(void){
 
 bool net_recv(net_id machine, pointer data, size_t size){
 	const net_frame_t *f = (const net_frame_t *)data;
-	if(!from_net_program() || size < sizeof(net_frame_t) || f->size > ((f->type == net_frame_map) ? NET_MAP_MAX : IPC_SIZE)
+	if(!from_net_program() || size < sizeof(net_frame_t) || f->size > ((f->type == net_frame_map) ? NET_MAP_MAX : (f->type >= net_frame_move_ask) ? NET_PAGES_MAX : IPC_SIZE)
 			|| f->count > IPC_SIZE / sizeof(cap_id)
 			|| size != sizeof(net_frame_t) + f->count * sizeof(net_end_t) + f->size){
 		return false;
+	}
+	if(f->type >= net_frame_move_ask){
+		return f->type <= net_frame_move_answer && f->count == 0 && net_move_recv(machine, f);
 	}
 	bool ok = true;
 	int side;
@@ -365,7 +368,9 @@ cap_id net_connect(void){
 	return cap;
 }
 
-cap_id net_machine_up(net_id machine){
+static u32 our_name; // what every machine calls this one (0: we haven't been told yet)
+
+cap_id net_machine_up(net_id machine, u32 name, u32 our){
 	const cap_id first = { FIRST_LINK };
 	cap_id cap = { 0 };
 	int side;
@@ -373,9 +378,11 @@ cap_id net_machine_up(net_id machine){
 		return cap;
 	}
 	while(grab_lock(&system.p_lock)) ;
+	our_name = our;
 	if(find_link(machine, (cap_id){ 0 }, first, &side) == NULL){
 		ipc_cap_object_t *ico = net_new_link(machine, first);
 		if(ico != NULL){
+			ico->name = name;
 			cap = cap_give_end(ico, 0, running_proc(), ipc_cap_t);
 		}
 	}
@@ -383,12 +390,28 @@ cap_id net_machine_up(net_id machine){
 	return cap;
 }
 
-bool net_has_machine(net_id machine){
+net_id net_find_machine(u32 name){
+	net_id found = BADHOST;
+	for(u32 i = 0; i < system.rcaps->size && name != 0; i++){
+		const cap_t *c = &system.rcaps->table[i];
+		if(c->kernel.type == remote_cap_t && c->info.ico->link[1].cid.id == FIRST_LINK && c->info.ico->name == name){
+			found = c->info.ico->link[1].machine;
+		}
+	}
+	return found;
+}
+
+bool net_is_us(u32 name){
+	return name != 0 && name == our_name;
+}
+
+u32 net_name_of(net_id machine){
 	int side;
-	while(grab_lock(&system.p_lock)) ;
-	const bool has = machine != BADHOST && find_link(machine, (cap_id){ 0 }, (cap_id){ FIRST_LINK }, &side) != NULL;
-	release_lock(&system.p_lock);
-	return has;
+	if(machine == BADHOST){
+		return our_name;
+	}
+	const ipc_cap_object_t *ico = find_link(machine, (cap_id){ 0 }, (cap_id){ FIRST_LINK }, &side);
+	return (ico != NULL) ? ico->name : 0;
 }
 
 // Close every end that's on a machine, or on any
@@ -411,6 +434,7 @@ bool net_machine_gone(net_id machine){
 		return false;
 	}
 	while(grab_lock(&system.p_lock)) ;
+	net_move_lost(machine);
 	close_links(machine);
 	process_end_all(machine);
 	release_lock(&system.p_lock);
@@ -419,6 +443,7 @@ bool net_machine_gone(net_id machine){
 
 void net_lost(void){
 	system.net = NULL;
+	net_move_lost(ALLHOST);
 	close_links(ALLHOST);
 	process_end_all(ALLHOST);
 }

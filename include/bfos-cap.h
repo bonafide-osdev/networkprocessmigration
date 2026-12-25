@@ -89,6 +89,7 @@ cap_t *cap_create_p(struct process_s *p, enum cap_type type);
 // create a cap in the remote caps, for the end of a connection that's on another machine
 cap_t *cap_create_r(ipc_cap_object_t *ico);
 void cap_delete_r(cap_id cap);
+void cap_free(struct process_s *p, cap_id cap); // only this: what it was for is somewhere else now
 // Find one of those (NULL: there isn't one)
 ipc_cap_object_t *cap_find_r(cap_id cap);
 // One in a process that's being moved (see task/move.c)

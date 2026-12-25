@@ -101,6 +101,17 @@ void net_release(ipc_cap_object_t *ico, int side){
 	release(ico, side);
 }
 
+void net_hold_moved(ipc_cap_object_t *ico, int side){
+	ico->answered = ico->hold;
+	ico->asked = ico->refused = false;
+	ico->late_close = (ico->proc[!side] == NULL);
+	release(ico, side);
+}
+
+void net_hold_joined(ipc_cap_object_t *ico, int side){
+	send_about(ico, !side, (net_frame_t){ .type = net_frame_release }, NULL, NULL);
+}
+
 // side is the end that said it
 void recv_hold(ipc_cap_object_t *ico, int side, const net_frame_t *f){
 	const bool passed_on = !is_here(ico, !side);

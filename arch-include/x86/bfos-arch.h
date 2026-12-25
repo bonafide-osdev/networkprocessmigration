@@ -113,6 +113,8 @@ void init_idt_asm(void);
 #define idt_enable_kernel_mode(i) idt_set_permissions(i, 0x8)
 void idt_set_permissions(int i, int perm);
 
+// What the processor can do: a process can only be moved to one that can do all of that
+void arch_features(u32 features[3]);
 #define NET_ARCH 1 // which kind of machine this is, for other ones (they can only run the same programs)
 
 #define PAGE_SIZE 4096

@@ -32,6 +32,7 @@ typedef struct ipc_cap_object_s {
 	u32 asks, answers; // how many times that's happened
 	bool told[2]; // has it been told that the other end's gone ?
 	u32 gone_order; // when an end went
+	u32 name; // (for the connection between two machines' cluster programs) what every machine calls the other one
 	// These are for when an end's process is being moved (see net/hold.c)
 	bool held[2]; // this end's is: nothing goes to it until it's released
 	u32 hold, answered; // which time that is, and which was the last one that's been answered
@@ -95,7 +96,7 @@ ipc_mesg_t *ipc_object_take( ipc_cap_object_t *ico , int side );
 // Free some messages (the caps that are in them aren't)
 void ipc_mesgs_free( ipc_mesg_t *im );
 // Which end of it a process's cap is, or -1
-int ipc_object_end( ipc_cap_object_t *ico , struct process_s *p , cap_id cap );
+int ipc_object_end( ipc_cap_object_t *ico , const struct process_s *p , cap_id cap );
 // Are there caps in the messages waiting for this end ?
 bool ipc_object_has_caps( ipc_cap_object_t *ico , int side );
 // An end's cap is gone. It's freed when they both are. Returns the messages that

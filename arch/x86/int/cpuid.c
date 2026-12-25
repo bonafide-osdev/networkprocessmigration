@@ -27,6 +27,26 @@ static bool check_cpuid(void){
 	return found;
 }
 
+void arch_features(u32 features[3]){
+	u32 eax = 0, ebx, ecx = 0, edx, most;
+	features[0] = features[1] = features[2] = 0;
+	if(!check_cpuid()){
+		return;
+	}
+	__asm__ volatile("cpuid" : "+a"(eax), "=b"(ebx), "+c"(ecx), "=d"(edx));
+	most = eax;
+	eax = 1;
+	__asm__ volatile("cpuid" : "+a"(eax), "=b"(ebx), "+c"(ecx), "=d"(edx));
+	features[0] = edx;
+	features[1] = ecx;
+	if(most >= 7){
+		eax = 7;
+		ecx = 0;
+		__asm__ volatile("cpuid" : "+a"(eax), "=b"(ebx), "+c"(ecx), "=d"(edx));
+		features[2] = ebx;
+	}
+}
+
 // Does the processor have the feature that's bit 'id' of edx ?
 bool cpuid_check_flag(u8 id){
 	u32 eax = 1, ebx, ecx, edx;

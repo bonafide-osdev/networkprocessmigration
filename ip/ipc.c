@@ -31,7 +31,7 @@ void ipc_wake( process_t *p ){
 	wake_threads(&p->ipc_queue);
 }
 
-int ipc_object_end( ipc_cap_object_t *ico , process_t *p , cap_id cap ){
+int ipc_object_end( ipc_cap_object_t *ico , const process_t *p , cap_id cap ){
 	for(int i = 0; i < 2; i++){
 		// (the ids alone can be the same, in two processes)
 		if(ico->proc[i] == p && ico->cap[i].id == cap.id){
@@ -366,7 +366,7 @@ size_t ipc_recv( cap_id *c , pointer message , size_t size , cap_id *transfer , 
 			im->cdone += clen;
 			if(im->done == im->len){
 				finished = ipc_object_take(ico, me);
-				if(ico->link[!me].machine != BADHOST){
+				if(ico->link[!me].machine != BADHOST || ico->held[!me]){
 					net_send_received(ico, !me); // (there's room for more)
 				}
 			}

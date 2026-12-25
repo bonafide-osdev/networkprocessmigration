@@ -133,11 +133,12 @@ enum move_result {
 	move_no_machine, // there isn't one with that number
 	move_no_memory, // it doesn't have room
 	move_busy, // something else is being moved, or it's waiting for another machine to do something
-	move_silent // a machine that it's connected to isn't answering
+	move_silent, // that machine, or one that it's connected to, isn't answering
+	move_unlike // that machine's processor can't do everything that this one can (or its kernel's different)
 };
 #define MOVE_WHY_SHIFT 8
-// (if machine is 0, it's taken apart and put together again on this one, which is what the tests do)
-u32 process_move( cap_id cap , net_id machine , bool again );
+// machine is what every machine calls it (see net_machine_up). (If that's 0, it's taken apart and put together again on this one, which is what the tests do)
+u32 process_move( cap_id cap , u32 machine , bool again );
 // Do what process_move asked for, if anything has (once nothing's running)
 void process_move_now(void);
 // Is this thread waiting for another machine to do what it's asked ? (It isn't stopped until it has the answer)
@@ -181,6 +182,26 @@ typedef struct thread_saved_s {
 	pointer data;
 	ARCH_THREAD_SAVED
 } thread_saved_t;
+
+// And a process. Its memory isn't in this
+typedef struct process_saved_s {
+	char description[PROCESS_DESCRIPTION_LENGTH + 1];
+	enum proc_priority priority;
+	net_id home;
+	time_t time; // what it thinks the time is
+	u32 threads, caps;
+	cap_id first_free_cap;
+	// After this: thread_saved_t threads[threads]; cap_saved_t caps[caps];
+} process_saved_t;
+
+size_t process_saved_size(const process_t *p);
+size_t process_saved_length(const process_saved_t *s); // the same, once it's been saved
+cap_saved_t *process_saved_caps(const process_saved_t *s);
+void process_save(const process_t *p, process_saved_t *to);
+bool process_load(process_t *p, const process_saved_t *from); // (false: there's no memory)
+void process_saved_start(process_t *p, const process_saved_t *from); // now its threads can run
+void process_end_threads(process_t *p); // (and so the process)
+
 
 // stuff from arch
 void arch_thread_save(const thread_t *t, thread_saved_t *to);
