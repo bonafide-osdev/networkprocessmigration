@@ -7,15 +7,44 @@
 #include "bfos-all.h"
 #include "local.h"
 
-#define BOOT_PAGES 16
+#define BOOT_PAGES 32
+#define FIXED_PAGES 6 // (what needs one however much there is: see paging_init and phys_init)
+#define COUNTED 0x400000 // how much memory a page of reference counts is for (which is also what a page table maps)
 static u8 boot_phys[(BOOT_PAGES + 1) * PAGE_SIZE]; // boot memory (allocated first) (the other page is for page-alignment)
 static u32 boot_used; // how many of those pages are
 static pointer boot_first;
 static bool booting = true; // (until there's any other memory)
+static pointer boot_end; // the first page after the kernel, its modules and what the boot loader told us
 
-bool __attribute__((section("init"))) phys_init_first(void){
+static void __attribute__((section("init"))) ends_at(pointer address, size_t size){
+	if(address + size > boot_end){
+		boot_end = address + size;
+	}
+}
+
+// (paging isn't on yet, so all of that can be read, wherever it is)
+bool __attribute__((section("init"))) phys_init_first(pointer *mapped){
 	boot_first = ((pointer)boot_phys + PAGE_SIZE - 1) & PAGE_MASK;
 	boot_used = 0; // none allocated yet
+	boot_end = 0;
+	ends_at((pointer)&end, 0);
+	ends_at((pointer)mb_info, sizeof(multiboot_t));
+	if(mb_info->flags & (1<<3)){
+		ends_at((pointer)mb_info->modules, mb_info->module_count * sizeof(module_t));
+		for(u32 i = 0; i < mb_info->module_count; i++){
+			const module_t *m = &mb_info->modules[i];
+			ends_at(m->module_end, 0);
+			ends_at((pointer)m->name, strlen(m->name) + 1);
+		}
+	}
+	boot_end = (boot_end + PAGE_SIZE - 1) & PAGE_MASK;
+	// Each page table and each page of counts that it needs is one of the boot pages
+	const u32 tables = (boot_end + COUNTED - 1) / COUNTED, counts = boot_end / COUNTED + 1;
+	if(FIXED_PAGES + tables + counts > BOOT_PAGES){
+		debug_printf("the kernel and its modules end at 0x%x, which is too much (see BOOT_PAGES)\n", boot_end);
+		return false;
+	}
+	*mapped = tables * COUNTED;
 	return true;
 }
 
@@ -150,31 +179,24 @@ bool __attribute__((section("init"))) phys_init(void)
 	unsigned int i;
 	unsigned int mem_top = (mb_info->mem_upper + 1024) * 1024;
 	unsigned int low_top = (mb_info->mem_lower * 1024) & PAGE_MASK;
-	pointer mem_bottom; // the first page after the kernel and its modules
 	
 	// we need to map ourselfs in some memory
-	// first PMM_REFCOUNT (paging_map counts the references)
-	paging_map((PMM_REFCOUNT_BASE) , phys_alloc_pre() , WRITABLE | PRESENT );
+	// first PMM_REFCOUNT (paging_map counts the references), for all that's in use now and the first page that isn't.
+	// (Once those have been counted there's nothing to page the rest in with, until there's a free page)
+	for(i = 0; i <= boot_end / COUNTED; i++) {
+		paging_map(PMM_REFCOUNT_BASE + i * PAGE_SIZE, phys_alloc_pre(), WRITABLE | PRESENT);
+	}
 	// now PMM_STACK
 	paging_map((PMM_STACK_TOP) & 0xfffff000 , phys_alloc_pre(), WRITABLE | PRESENT );
-	if(mb_info->flags & (1<<3) && mb_info->module_count > 0) {
-		mem_bottom = ((module_t *)mb_info->modules)[mb_info->module_count - 1].module_end;
-	} else {
-		mem_bottom = (unsigned int)&end;
-	}
-	if(mem_bottom % PAGE_SIZE) {
-		mem_bottom += PAGE_SIZE;
-		mem_bottom -= mem_bottom % PAGE_SIZE;
-	}
 	
 	// The kernel, its modules and what's below them always stay in use
 	// (or the page directory is freed, when paging_create_dir's view of it goes)
-	for(i = 0; i < mem_bottom; i += PAGE_SIZE) {
+	for(i = 0; i < boot_end; i += PAGE_SIZE) {
 		if(i != 0 && !(i >= LOW_START && i < low_top) && !(i >= DEVICES_START && i < DEVICES_END)) {
 			phys_reference(i);
 		}
 	}
-	/* What the boot loader told us, wherever it put that */
+	/* What the boot loader told us, if that's in the first megabyte */
 	keep((pointer)mb_info, sizeof(multiboot_t));
 	if(mb_info->flags & (1<<3)) {
 		keep((pointer)mb_info->modules, mb_info->module_count * sizeof(module_t));
@@ -182,7 +204,7 @@ bool __attribute__((section("init"))) phys_init(void)
 			keep((pointer)mb_info->modules[i].name, strlen(mb_info->modules[i].name) + 1);
 		}
 	}
-	for(i = mem_bottom; i < mem_top; i += PAGE_SIZE) {
+	for(i = boot_end; i < mem_top; i += PAGE_SIZE) {
 		if(phys_refcount(i) == 0) {
 			phys_reference(i);
 			phys_free(i);

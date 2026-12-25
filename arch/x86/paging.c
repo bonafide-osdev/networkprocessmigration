@@ -15,10 +15,16 @@ bool __attribute__((section("init"))) paging_init(void){
 
 	kernel_pd = page_directory;
 	write_cr3((pointer)page_directory);
-	page_directory[0] = phys_alloc_pre() | 3; // first 128 meg == kernel
-	
-	for(i=1;i<1023;i++){
+	for(i=0;i<1023;i++){
 		page_directory[i] = 0x0; // not present
+	}
+	// first 128 meg == kernel. The start of that is mapped where it is: the kernel, its modules and what the boot loader told us
+	for(pointer at = 0; at < system.k_virt_start; at += PAGE_SIZE){
+		if(at % 0x400000 == 0){
+			page_directory[at / 0x400000] = phys_alloc_pre() | 3;
+		}
+		page_table = (u32 *)(page_directory[at / 0x400000] & PAGE_MASK);
+		page_table[(at % 0x400000) / PAGE_SIZE] = at | 3; // oh super-visor, R/W
 	}
 
 	page_directory[31] = phys_alloc_pre() | 3; // this is where phys mem stack is stored
@@ -27,9 +33,6 @@ bool __attribute__((section("init"))) paging_init(void){
 	page_directory[1023] = (u32)page_directory | 3; // self-referenced (so we can edit pagetables)
 	page_table = (u32 *)(page_directory[0] - 3);
 	page_table[0] = 0x0; // this will error nicely for us (catch NULL pointers)
-	for(i=1;i<1024;i++){ // map the first 4meg in
-		page_table[i] = (i*0x1000) | 3; // oh super-visor, R/W
-	}
 	page_table = (u32 *)(page_directory[31] - 3); // mem info
 	page_table[0] = phys_alloc_pre() | 3; // first page of the bitmap
 	for(i=1;i<1024;i++){ // dont bother with the next lot (it should auto-extent, i hope)
