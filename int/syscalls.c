@@ -236,6 +236,10 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 39: // process_exit( );
 			process_kill( running_proc() );
 			break;
+		// (40 is for moving a process)
+		case 41: // memory_unused( );
+			return phys_unused();
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;
