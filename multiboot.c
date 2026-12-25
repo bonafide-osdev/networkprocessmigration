@@ -31,6 +31,7 @@ bool module_map(pointer index, pointer vaddr, size_t size){
 	if(size > mod->module_end - mod->module_start){
 		size = mod->module_end - mod->module_start;
 	}
+	running_proc()->tied |= tied_module;
 	for(pointer i = 0; i < size; i += PAGE_SIZE){
 		if(!paging_map(vaddr + i , mod->module_start + i , USER_MODE | PRESENT)){
 			return false;

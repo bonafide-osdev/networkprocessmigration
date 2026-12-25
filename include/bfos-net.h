@@ -41,6 +41,8 @@ cap_id net_connect(void); // (0: there is one already)
 cap_id net_machine_up( net_id machine );
 // Or we can't any more: everything there is gone, as far as we're concerned
 bool net_machine_gone( net_id machine );
+// Is there one with this number ?
+bool net_has_machine( net_id machine );
 // Something has come from a machine. false: it makes no sense (or there's no memory), so it should
 // be given up on
 bool net_recv( net_id machine , pointer data , size_t size );

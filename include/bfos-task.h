@@ -76,9 +76,20 @@ typedef struct process_s {
 	bool finished; // i'm on system.finished, which has the next one
 	struct process_s *next_finished;
 	struct io_range_s *ports; // which I/O ports it has
+	u32 tied; // why i can't go to another machine (see enum move_tied)
 	char description[PROCESS_DESCRIPTION_LENGTH + 1]; // what i am, for debugging
 	thread_queue_t ipc_queue; // my threads that are waiting for a message
 } process_t;
+
+// What a process has had that belongs to this machine. (It stays that way: nothing knows whether it still uses it)
+enum move_tied {
+	tied_memory = 1, // physical memory (palloc)
+	tied_ports = 2, // I/O ports
+	tied_irq = 4, // an IRQ that it's waited for
+	tied_module = 8, // a module that the boot loader loaded
+	tied_net = 16, // it connects us to the other machines
+	tied_shared = 32 // memory that it shares with another process
+};
 
 // stuff used by syscalls.c
 cap_id thread_create( pointer start , pointer stack );
@@ -105,6 +116,16 @@ void process_collect(void);
 // End all of its threads (which can include the one that's running), and so the process
 void process_kill(process_t *p);
 bool process_destroy( cap_id cap );
+// Move a process (0: the one that's running) to another machine. The program finds out how that went, in the
+// same way as lib's sys/os.h has it: for move_is_tied, why (the bits of enum move_tied) is above it
+enum move_result {
+	move_failed, // this kernel can't do it (yet)
+	move_done,
+	move_is_tied, // it has something that belongs to this machine
+	move_no_machine // there isn't one with that number
+};
+#define MOVE_WHY_SHIFT 8
+u32 process_move( cap_id cap , net_id machine );
 // End everything that's running here for a machine (or for any: ALLHOST)
 void process_end_all(net_id home);
 

@@ -272,6 +272,7 @@ pointer paging_grab_range(pointer paddress, size_t size){
 		paging_map(vaddress + i, paddress + i, USER_MODE | WRITABLE | PRESENT);
 		phys_free(paddress + i); // the mapping keeps it now
 	}
+	running_proc()->tied |= tied_memory;
 	return vaddress;
 }
 

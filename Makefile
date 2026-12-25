@@ -3,7 +3,7 @@
 # (svn linked each into one object)
 ARCH = x86
 C_CODE = main.c debug.c system.c multiboot.c time.c \
-	task/task_main.c task/process.c task/queue.c task/thread.c \
+	task/task_main.c task/process.c task/queue.c task/thread.c task/move.c \
 	int/int_main.c int/syscalls.c io/io_main.c \
 	ip/ip_main.c ip/ipc.c ip/ipmm.c cap/cap_main.c \
 	mm/mm_main.c mm/paging.c mm/phys.c mm/virt.c mm/user.c net/net_main.c net/link.c net/process.c \

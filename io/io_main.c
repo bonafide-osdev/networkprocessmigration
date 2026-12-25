@@ -36,6 +36,7 @@ bool io_grab_ports( pointer start , size_t size ){
 		r->size = size;
 		r->next = running_proc()->ports;
 		running_proc()->ports = r;
+		running_proc()->tied |= tied_ports;
 	}
 	release_lock(&system.p_lock);
 	if(!unused){

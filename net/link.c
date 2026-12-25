@@ -350,6 +350,7 @@ cap_id net_connect(void){
 			ico->link[1].machine = NET_KERNEL;
 			cap = cap_give_end(ico, 0, running_proc(), ipc_cap_t);
 			system.net = (cap.id != 0) ? ico : NULL;
+			running_proc()->tied |= (cap.id != 0) ? tied_net : 0;
 		}
 	}
 	release_lock(&system.p_lock);
@@ -372,6 +373,14 @@ cap_id net_machine_up(net_id machine){
 	}
 	release_lock(&system.p_lock);
 	return cap;
+}
+
+bool net_has_machine(net_id machine){
+	int side;
+	while(grab_lock(&system.p_lock)) ;
+	const bool has = machine != BADHOST && find_link(machine, (cap_id){ 0 }, (cap_id){ FIRST_LINK }, &side) != NULL;
+	release_lock(&system.p_lock);
+	return has;
 }
 
 // Close every end that's on a machine, or on any

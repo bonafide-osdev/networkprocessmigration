@@ -138,6 +138,7 @@ void set_kernel_irq(u8 irq, kernel_irq_handler proc) {
 
 bool wait_irq(pointer irq){
 	if(irq == 0 || irq >= IRQS || irq_handlers[irq] != NULL) return false; // (it's the kernel's)
+	running_proc()->tied |= tied_irq;
 	unmask_irq(irq);
 	if(irq_missed[irq]){
 		irq_missed[irq] = false;

@@ -32,6 +32,7 @@ ipmm_cap_object_t *ipmm_object_create( cap_id caps[2] , process_t *proc[2] , siz
 	for(int i = 0; i < 2; i++){
 		imo->proc[i] = proc[i];
 		imo->cap[i] = caps[i];
+		proc[i]->tied |= tied_shared;
 		if(i == 0 || proc[1] != proc[0]){
 			paging_share_table(proc[i]->page_directory, imo->block, imo->table);
 		}
