@@ -10,6 +10,7 @@
 kernel_irq_handler irq_handlers[IRQS];
 static thread_queue_t irq_queue[IRQS]; // what's waiting for each one
 static bool irq_missed[IRQS]; // there's been one, when nothing was
+static bool irq_wanted[IRQS]; // something has waited for it before
 bool use_pic = false;
 
 // PCI devices can share an IRQ, so theirs last until they've been dealt with. The
@@ -68,8 +69,10 @@ void irq_handler(u32 irq) {
 			irq_missed[irq] = missed;
 			mask_irq(irq);
 		}
-		if(missed){
-			debug_printf("Got IRQ %i\n", irq);
+		// (A driver that's busy with the last one will ask again: a keyboard's arrow keys send
+		// two codes, for one)
+		if(!irq_wanted[irq]){
+			debug_printf("Got IRQ %i, which nothing has waited for\n", irq);
 		}
 		wake_threads_first(&irq_queue[irq]); // (just the once: they wait again)
 	}
@@ -139,6 +142,7 @@ void set_kernel_irq(u8 irq, kernel_irq_handler proc) {
 bool wait_irq(pointer irq){
 	if(irq == 0 || irq >= IRQS || irq_handlers[irq] != NULL) return false; // (it's the kernel's)
 	running_proc()->tied |= tied_irq;
+	irq_wanted[irq] = true;
 	unmask_irq(irq);
 	if(irq_missed[irq]){
 		irq_missed[irq] = false;
