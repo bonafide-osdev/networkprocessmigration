@@ -248,7 +248,9 @@ bool ipc_reply( cap_id cap , pointer message , size_t size , cap_id *transfer , 
 	}
 	release_lock(&ico->lock);
 	if(ends != NULL){
+		while(grab_lock(&system.p_lock)) ;
 		net_send_waiting(ends, transfer_max);
+		release_lock(&system.p_lock);
 		virt_free((pointer)ends);
 	}
 	return ret;

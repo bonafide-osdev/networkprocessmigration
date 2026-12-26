@@ -64,7 +64,7 @@ void net_send_create(struct ipc_cap_object_s *to, int side, struct ipc_cap_objec
 // end 0. (NULL: there's no memory)
 struct ipc_cap_object_s *net_new_link(net_id machine, cap_id cid);
 // This end is going to another machine. Send what this fills in, and then the messages that are
-// waiting for it. (false: there's no memory, and it's still here)
+// waiting for it, and that the other end's gone if it has. (false: there's no memory, and it's still here)
 bool net_send_end(struct ipc_cap_object_s *ico, int side, net_id machine, net_end_t *moved);
 void net_send_waiting(const net_end_t *ends, size_t count);
 // Hold a connection, as the process that has this end is being moved (hold.c). Whatever is sent to it waits, wherever that's

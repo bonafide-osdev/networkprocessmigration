@@ -117,6 +117,9 @@ void net_send_waiting(const net_end_t *ends, size_t count){
 			for(ipc_mesg_t *im = ico->mesgs[side]; im != NULL; im = im->next){
 				net_send_mesg(ico, side, im, NULL); // (there aren't any caps in them)
 			}
+			if(ipc_object_gone(ico, !side)){ // (it went before this end did, so that machine doesn't know)
+				ipc_mesgs_free(ipc_object_close(ico, !side));
+			}
 		}
 	}
 }

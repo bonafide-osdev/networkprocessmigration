@@ -451,16 +451,26 @@ cap_id cap_give_process(ipc_cap_object_t *ico, int side, process_t *p){
 // A cap for a process here is going to another machine, which gets the end of a new connection to it
 static bool send_process(process_t *p, net_id machine, net_end_t *moved){
 	ipc_cap_object_t *ico = ipc_object_create((cap_id[2]){ { 0 }, { 0 } }, (process_t *[2]){ NULL, NULL });
-	if(ico == NULL || cap_give_end(ico, 0, p, control_cap_t).id == 0){
+	if(ico == NULL){
 		return false;
 	}
-	process_use(p); // (for that)
-	ico->process = ico->control = true;
-	if(!net_send_end(ico, 1, machine, moved)){
+	ico->process = true;
+	if(!p->dead){ // (or its end's gone already, which they're told: see net_send_waiting)
+		if(cap_give_end(ico, 0, p, control_cap_t).id == 0){
+			return false;
+		}
+		process_use(p); // (for that)
+		ico->control = true;
+	}
+	if(net_send_end(ico, 1, machine, moved)){
+		return true;
+	}
+	if(ico->control){
 		cap_end_control(ico);
-		return false;
+	}else{
+		virt_free((pointer)ico);
 	}
-	return true;
+	return false;
 }
 
 bool cap_send_end(cap_id cap, net_id machine, net_end_t *moved){
