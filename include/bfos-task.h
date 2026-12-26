@@ -83,6 +83,8 @@ typedef struct process_s {
 	net_id home; // the machine that i'm running for (BADHOST: this one)
 	bool orphan; // that's lost, so i have to end
 	bool frozen; // i'm being moved, so my threads don't run (see move.c)
+	bool copying; // its memory's being sent to another machine, while it runs: see find_runnable
+	time_t turn; // when it last had one, if it is
 	bool finished; // i'm on system.finished, which has the next one
 	struct process_s *next_finished;
 	s64 clock; // how far my time is from this machine's (if i've come from another one)
@@ -157,6 +159,7 @@ void process_move_ended(const process_t *p);
 void process_move_forget(thread_t *t);
 // Put a copy of this page in a process. false: there's no memory
 bool process_give_page(process_t *p, pointer start, const void *data, bool read_only);
+void process_take_page(process_t *p, pointer start); // (what process_give_page gave it)
 bool page_is_empty(const void *page); // is it all 0 ?
 // End everything that's running here for a machine (or for any: ALLHOST)
 void process_end_all(net_id home);

@@ -259,6 +259,22 @@ pointer paging_next_page(pointer page_directory, pointer from, pointer *page, bo
 	return 0;
 }
 
+pointer paging_next_change(pointer page_directory, pointer from, pointer *page, bool *read_only, bool all){
+	while((from = paging_next_page(page_directory, from, page, read_only)) != 0){
+		// (that's still looking at its table)
+		pointer *entry = &window[WINDOW_TABLE][(from % 0x400000) / PAGE_SIZE];
+		if(all || !(*entry & SENT) || (*entry & DIRTY)){
+			*entry = (*entry & ~(pointer)DIRTY) | SENT;
+			if(read_cr3() == page_directory){
+				write_cr3(page_directory); // (or the processor thinks that it's marked already)
+			}
+			return from;
+		}
+		from += PAGE_SIZE;
+	}
+	return 0;
+}
+
 const void *paging_look(pointer page){
 	return look_at(WINDOW_TABLE, page);
 }

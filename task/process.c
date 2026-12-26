@@ -205,3 +205,10 @@ bool process_give_page(process_t *p, pointer start, const void *data, bool read_
 	virt_free((pointer)copy); // (the process has it now)
 	return ok;
 }
+
+void process_take_page(process_t *p, pointer start){
+	const pointer cr3 = read_cr3();
+	write_cr3(p->page_directory);
+	paging_unmap(start);
+	write_cr3(cr3);
+}

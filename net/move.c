@@ -11,6 +11,8 @@
 //	the one that has it              the other one
 //	can you take this ? (ask)        yes: it makes an empty process
 //	here are some pages (pages)      it has them (for each lot)
+//	  and again, for those that have been written to since, while the process is running. Then it's stopped
+//	here are the last pages (pages)  it has them
 //	  now all of its connections are held (see hold.c)
 //	here's the rest (state)          it's ready: it has made everything that it needs
 //	it's yours (go)                  it's running
@@ -87,7 +89,11 @@ static struct {
 	u32 answer;
 	struct going *going;
 	u32 count;
+	u32 *sent; // a bit for each page that the other machine has something for
+	size_t gone; // how far we've looked through that for pages that the process doesn't have now
 } out = { .machine = BADHOST };
+
+#define MOVE_PAGES ((system.u_virt_stop - system.u_virt_start) / PAGE_SIZE)
 
 static void send_move(net_id machine, enum net_frame_type type, u32 number, const void *data, size_t size){
 	while(grab_lock(&system.p_lock)) ;
@@ -107,6 +113,8 @@ void net_move_ask(const process_t *p, net_id machine, size_t pages){
 	out.machine = machine;
 	out.number++;
 	out.failed = false;
+	out.sent = virt_valloc((MOVE_PAGES / 8 + PAGE_SIZE - 1) & PAGE_MASK); // (it's all 0: see vus_create_map)
+	out.gone = 0;
 	ask(net_frame_move_ask, &a, sizeof(a));
 }
 
@@ -127,30 +135,65 @@ static void *new_buffer(size_t size){
 	return data;
 }
 
-bool net_move_pages(const process_t *p, pointer *at, u32 *result){
+// Does the other machine have something for this page ? (Most of that map's never been used, so there's nothing there)
+static bool was_sent(size_t page){
+	const u32 *word = &out.sent[page / 32];
+	return paging_mapped((pointer)word) && ((*word >> (page % 32)) & 1);
+}
+
+// The next page from this one on that it has, but isn't in the process now
+static size_t next_gone(const process_t *p, size_t page){
+	pointer is;
+	bool read_only;
+	for(; page < MOVE_PAGES; page++){
+		if(!paging_mapped((pointer)&out.sent[page / 32])){
+			page = (page / 32 + PAGE_SIZE / sizeof(u32)) / (PAGE_SIZE / sizeof(u32)) * (PAGE_SIZE / sizeof(u32)) * 32 - 1;
+		}else if(out.sent[page / 32] == 0){
+			page |= 31;
+		}else if(was_sent(page)){
+			const pointer at = system.u_virt_start + page * PAGE_SIZE;
+			if(paging_next_page(p->page_directory, at, &is, &read_only) != at){
+				break;
+			}
+		}
+	}
+	return page;
+}
+
+bool net_move_pages(const process_t *p, pointer *at, enum move_pages which, size_t *sent, u32 *result){
 	pointer page;
 	bool read_only;
+	size_t full = 0;
 	*result = move_done;
-	if(*at == 0){ // (that was all)
+	if(*at == 0 && (which != pages_last || out.gone >= MOVE_PAGES)){ // (that was all)
 		return true;
 	}
-	net_pages_t *n = new_buffer(NET_PAGES_MAX);
+	net_pages_t *n = (out.sent != NULL) ? new_buffer(NET_PAGES_MAX) : NULL;
 	if(n == NULL){
 		*result = move_no_memory;
 		return true;
 	}
 	u8 *data = (u8 *)(n + 1);
-	while(n->count < NET_MAP_PAGES && (*at = paging_next_page(p->page_directory, *at, &page, &read_only)) != 0){
+	while(n->count < NET_MAP_PAGES && *at != 0 && (*at = paging_next_change(p->page_directory, *at, &page, &read_only, which == pages_all)) != 0){
 		const void *from = paging_look(page);
+		const size_t number = (*at - system.u_virt_start) / PAGE_SIZE;
 		if(!page_is_empty(from)){
-			memcpy(&data[n->count * PAGE_SIZE], from, PAGE_SIZE);
+			memcpy(&data[full++ * PAGE_SIZE], from, PAGE_SIZE);
 			n->pages[n->count++] = *at | (read_only ? NET_PAGE_READ_ONLY : 0);
+			out.sent[number / 32] |= 1u << (number % 32);
+		}else if(was_sent(number)){
+			n->pages[n->count++] = *at | NET_PAGE_GONE;
+			out.sent[number / 32] &= ~(1u << (number % 32));
 		}
 		*at += PAGE_SIZE;
 	}
+	while(which == pages_last && *at == 0 && n->count < NET_MAP_PAGES && (out.gone = next_gone(p, out.gone)) < MOVE_PAGES){
+		n->pages[n->count++] = (system.u_virt_start + out.gone++ * PAGE_SIZE) | NET_PAGE_GONE;
+	}
 	const bool any = (n->count > 0);
+	*sent += n->count;
 	if(any){
-		ask(net_frame_move_pages, n, sizeof(*n) + n->count * PAGE_SIZE);
+		ask(net_frame_move_pages, n, sizeof(*n) + full * PAGE_SIZE);
 	}
 	virt_free((pointer)n);
 	return !any;
@@ -439,6 +482,10 @@ void net_move_cancel(void){
 }
 
 void net_move_over(void){
+	if(out.sent != NULL){
+		virt_free((pointer)out.sent);
+	}
+	out.sent = NULL;
 	out.machine = BADHOST;
 }
 
@@ -679,11 +726,21 @@ static u32 recv_ask(net_id machine, const net_frame_t *f){
 static bool recv_pages(const coming_t *c, const net_frame_t *f){
 	const net_pages_t *n = (const net_pages_t *)(f + 1);
 	const u8 *data = (const u8 *)(n + 1);
-	bool ok = f->size >= sizeof(*n) && n->count <= NET_MAP_PAGES && f->size == sizeof(*n) + n->count * PAGE_SIZE
-		&& phys_unused() >= 2 * NET_MAP_PAGES + SPARE_PAGES;
+	size_t full = 0;
+	bool ok = f->size >= sizeof(*n) && n->count <= NET_MAP_PAGES && phys_unused() >= 2 * NET_MAP_PAGES + SPARE_PAGES;
+	for(u32 i = 0; ok && i < n->count; i++){
+		full += !(n->pages[i] & NET_PAGE_GONE);
+	}
+	ok = ok && f->size == sizeof(*n) + full * PAGE_SIZE;
 	for(u32 i = 0; ok && i < n->count; i++){
 		const pointer at = n->pages[i] & PAGE_MASK;
-		ok = check_addr(at, PAGE_SIZE) && process_give_page(c->process, at, &data[i * PAGE_SIZE], (n->pages[i] & NET_PAGE_READ_ONLY) != 0);
+		ok = check_addr(at, PAGE_SIZE);
+		if(ok && (n->pages[i] & NET_PAGE_GONE)){
+			process_take_page(c->process, at);
+		}else if(ok){
+			ok = process_give_page(c->process, at, data, (n->pages[i] & NET_PAGE_READ_ONLY) != 0);
+			data += PAGE_SIZE;
+		}
 	}
 	return ok;
 }

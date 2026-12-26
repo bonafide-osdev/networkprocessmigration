@@ -28,6 +28,7 @@ bool mm_init(void);
 #define USER_MODE 4
 #define ACCESSED 0x20
 #define DIRTY 0x40
+#define SENT 0x200 // (the processor leaves this one to us: see paging_next_change)
 
 pointer read_cr3(void);
 void write_cr3(pointer cr3);
@@ -70,6 +71,9 @@ void paging_share_table(pointer page_directory, pointer virt, pointer table);
 // page is its physical address, which paging_look can show what's in. (Until the next call of either)
 pointer paging_next_page(pointer page_directory, pointer from, pointer *page, bool *read_only);
 const void *paging_look(pointer page);
+// The same, but only those that have been written to, or mapped, since the last time that this found them. (all: every page, which is
+// for the first time.) It counts as found from now on, so look at what's in it after this
+pointer paging_next_change(pointer page_directory, pointer from, pointer *page, bool *read_only, bool all);
 // Free everything in a page directory that's a program's, and then the page directory itself
 void paging_empty_dir(pointer page_directory);
 void paging_free_dir(pointer page_directory);

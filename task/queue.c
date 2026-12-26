@@ -85,9 +85,22 @@ void wake_threads_first(thread_queue_t *q){
 	}
 }
 
+// A process that's being copied to another machine would slow that down a lot if it's busy, as each packet needs several other
+// threads to have a turn. So those come first, but it still gets one of these (in 100ths of a second) in every so many
+#define COPYING_TURNS 4
+
 thread_t *find_runnable(void){
 	thread_t *t = runnable.first;
+	if(t != NULL && t->process->copying && get_time() - t->process->turn < COPYING_TURNS){
+		while(t != NULL && t->process->copying){
+			t = t->next;
+		}
+		t = (t != NULL) ? t : runnable.first; // (nothing else wants to run)
+	}
 	if(t != NULL){
+		if(t->process->copying){
+			t->process->turn = get_time();
+		}
 		dequeue_thread(t);
 	}
 	return t;

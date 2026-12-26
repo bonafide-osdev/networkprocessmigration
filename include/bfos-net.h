@@ -80,7 +80,13 @@ void net_release(struct ipc_cap_object_s *ico, int side);
 // be done. Up to that one, net_move_cancel can be called instead
 void net_move_ask(const struct process_s *p, net_id machine, size_t pages); // can it take this one, which has this many pages ?
 bool net_move_answer(u32 *answer); // is there one yet ? (Then it's a move_result)
-bool net_move_pages(const struct process_s *p, pointer *at, u32 *result); // send some, from here on (0: that was all of them). true: there are no more
+enum move_pages {
+	pages_all, // it hasn't had any yet
+	pages_changed, // those that are different since they were sent, while the process is running
+	pages_last // and that aren't there any more, now that it's stopped
+};
+// Send some, from here on (0: that was all of them), and count them. true: there are no more
+bool net_move_pages(const struct process_s *p, pointer *at, enum move_pages which, size_t *sent, u32 *result);
 u32 net_move_state(struct process_s *p); // and the rest, once its connections are held (move_done: it's been sent)
 void net_move_go(struct process_s *p); // it's gone. It has no caps now, and its threads can't run again
 void net_move_cancel(void);

@@ -104,10 +104,11 @@ void recv_please(ipc_cap_object_t *ico, const net_frame_t *f); // (ico is its co
 void recv_result(const net_frame_t *f);
 
 #define NET_PAGE_READ_ONLY 1
+#define NET_PAGE_GONE 2 // it's been sent before, but it's all 0 now, or isn't there
 
 typedef struct net_pages_s {
 	u32 count;
-	pointer pages[NET_MAP_PAGES]; // where they are, and NET_PAGE_READ_ONLY. (The pages come after this)
+	pointer pages[NET_MAP_PAGES]; // where they are, and those. (The pages that aren't gone come after this)
 } net_pages_t;
 
 #define NET_PAGES_MAX (sizeof(net_pages_t) + NET_MAP_PAGES * PAGE_SIZE)

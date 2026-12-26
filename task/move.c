@@ -21,6 +21,11 @@
 
 #define PATIENCE 500 // how long another machine can take to answer, in 100ths of a second
 
+// Most of its memory is sent while it's still running. Then what it's changed since is sent, and so on, until there's this little of that
+// (in pages), or it isn't getting to be less, or it's been done this often. Then it's stopped for the rest
+#define ROUND_SMALL 256
+#define ROUNDS_MAX 5
+
 // What's being moved. (One at a time)
 static struct {
 	process_t *process; // (NULL: nothing, or it's gone)
@@ -31,6 +36,7 @@ static struct {
 	enum { // what to do next
 		move_none,
 		move_asking, // see if that machine can take it
+		move_copying, // send its memory while it runs
 		move_stopping,
 		move_finishing, // wait until its threads aren't doing anything
 		move_memory,
@@ -41,6 +47,9 @@ static struct {
 	bool waiting; // the other machine has to answer first
 	time_t since; // when it last got anywhere
 	pointer at; // how much of its memory has been sent
+	u32 round; // and how many times
+	size_t sent, before; // how many pages, this time and the last
+	time_t stopped; // when it was
 } wanted;
 
 // ---- What a process is saved as ----
@@ -291,10 +300,32 @@ static bool next_state(process_t *p, u32 *result){
 		case move_asking:
 			net_move_ask(p, wanted.machine, count_pages(p));
 			wanted.waiting = true;
-			wanted.state = move_stopping;
+			wanted.at = system.u_virt_start;
+			wanted.round = 0;
+			wanted.sent = 0;
+			wanted.state = move_copying;
+			p->copying = true;
+			return false;
+		case move_copying:
+			if(!net_move_pages(p, &wanted.at, (wanted.round == 0) ? pages_all : pages_changed, &wanted.sent, result)){
+				wanted.waiting = true;
+				return false;
+			}else if(*result != move_done){
+				return true;
+			}
+			wanted.round++;
+			if(wanted.sent <= ROUND_SMALL || wanted.round >= ROUNDS_MAX || (wanted.round > 1 && wanted.sent > wanted.before / 4 * 3)){
+				wanted.state = move_stopping;
+			}
+			wanted.before = wanted.sent;
+			wanted.sent = 0;
+			wanted.at = system.u_virt_start;
+			wanted.since = get_time();
 			return false;
 		case move_stopping:
+			p->copying = false;
 			freeze_threads(p);
+			wanted.stopped = get_time();
 			wanted.state = move_finishing;
 			// fall through
 		case move_finishing:
@@ -311,7 +342,7 @@ static bool next_state(process_t *p, u32 *result){
 			wanted.state = move_memory;
 			// fall through
 		case move_memory:
-			if(wanted.machine != BADHOST && !net_move_pages(p, &wanted.at, result)){
+			if(wanted.machine != BADHOST && !net_move_pages(p, &wanted.at, pages_last, &wanted.sent, result)){
 				wanted.waiting = true;
 				return false;
 			}else if(wanted.machine != BADHOST && *result != move_done){
@@ -361,7 +392,12 @@ static void finish_move(u32 result){
 	if(p != NULL && result != move_done){ // it carries on
 		net_move_cancel();
 		hold_all(p, false);
+		p->copying = false;
 		thaw_threads(p);
+	}
+	if(result == move_done && wanted.machine != BADHOST){
+		debug_printf("NET: it was stopped for %i0 ms, for the last %i pages (it was copied %i times before that)\n",
+			(u32)(get_time() - wanted.stopped), (u32)wanted.sent, wanted.round);
 	}
 	net_move_over();
 	if(wanted.asker != NULL){
