@@ -18,6 +18,7 @@ void phys_free(pointer page);
 bool phys_grab_range(pointer address, size_t size); // (free each page of it when it's done with)
 unsigned int phys_reference(pointer page);
 unsigned int phys_refcount(pointer page);
+bool phys_is_ram(pointer page); // (one that something has. The rest are devices')
 u32 phys_unused(void); // how many pages are free ?
 #define SPARE_PAGES 64 // leave this many for the kernel, and whatever's running already
 

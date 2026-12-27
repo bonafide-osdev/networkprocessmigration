@@ -120,6 +120,7 @@ bool vus_free(pointer address, size_t size){
 			paging_unmap(system.u_virt_start + i * PAGE_SIZE);
 		}
 		set_pages(p, page, count, false);
+		process_unkeep(p, address, size);
 	}
 	release_lock(&p->vmc_lock);
 	return used;

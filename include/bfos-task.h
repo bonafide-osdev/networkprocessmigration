@@ -62,6 +62,16 @@ enum proc_priority {
 
 #define PROCESS_DESCRIPTION_LENGTH 16
 
+// Memory that a driver has told a device about. The device can still write to it after the driver
+// has crashed, so nothing else gets it until whoever has a cap for the process lets go of that: by
+// then they've stopped the device
+typedef struct device_memory_s {
+	struct device_memory_s *next;
+	pointer address; // where the process has it
+	pointer start; // and where it really is
+	size_t size;
+} device_memory;
+
 typedef struct process_s {
 	enum proc_priority priority; // my priority
 	pointer page_directory; // where my page directory at ? (physical location)
@@ -89,6 +99,7 @@ typedef struct process_s {
 	struct process_s *next_finished;
 	s64 clock; // how far my time is from this machine's (if i've come from another one)
 	struct io_range_s *ports; // which I/O ports it has
+	struct device_memory_s *device_memory; // what i've asked for with palloc
 	u32 tied; // why i can't go to another machine (see enum move_tied)
 	char description[PROCESS_DESCRIPTION_LENGTH + 1]; // what i am, for debugging
 	thread_queue_t ipc_queue; // my threads that are waiting for a message
@@ -125,6 +136,11 @@ bool process_thread_create( cap_id cap , pointer start , pointer stack , bool ag
 void process_use(process_t *p);
 void process_unuse(process_t *p);
 void process_end(process_t *p);
+// Keep these pages (each has a reference, for this) until the process is deleted, or it frees all of them
+// at once. false: there's no memory to remember them with
+bool process_keep(process_t *p, pointer address, pointer start, size_t size);
+void process_unkeep(process_t *p, pointer address, size_t size); // it has freed this
+void process_unkeep_all(process_t *p);
 void process_collect(void);
 // End all of its threads (which can include the one that's running), and so the process
 void process_kill(process_t *p);

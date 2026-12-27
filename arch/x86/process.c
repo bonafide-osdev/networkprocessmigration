@@ -27,6 +27,7 @@ static void free_process(process_t *p){
 	if(p->page_directory != 0){
 		paging_free_dir(p->page_directory);
 	}
+	process_unkeep_all(p); // (nothing looks after a device for it now)
 	if(p->vmc_map != NULL){
 		virt_free((pointer)p->vmc_map);
 	}

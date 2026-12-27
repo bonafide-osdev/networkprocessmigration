@@ -32,6 +32,40 @@ void process_unuse( process_t *p ){
 	}
 }
 
+bool process_keep( process_t *p , pointer address , pointer start , size_t size ){
+	device_memory *d = virt_malloc(sizeof(device_memory));
+	if(d == NULL){
+		return false;
+	}
+	*d = (device_memory){ p->device_memory, address, start, size };
+	p->device_memory = d;
+	return true;
+}
+
+static void free_first( device_memory **from ){
+	device_memory *d = *from;
+	*from = d->next;
+	for(size_t i = 0; i < d->size; i += PAGE_SIZE){
+		phys_free(d->start + i);
+	}
+	virt_free((pointer)d);
+}
+
+void process_unkeep( process_t *p , pointer address , size_t size ){
+	for(device_memory **d = &p->device_memory; *d != NULL; d = &(*d)->next){
+		if((*d)->address == address && (*d)->size == size){
+			free_first(d);
+			return;
+		}
+	}
+}
+
+void process_unkeep_all( process_t *p ){
+	while(p->device_memory != NULL){
+		free_first(&p->device_memory);
+	}
+}
+
 void process_end( process_t *p ){
 	p->dead = true;
 	finish(p);

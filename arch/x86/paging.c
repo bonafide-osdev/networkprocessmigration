@@ -307,9 +307,13 @@ pointer paging_grab_range(pointer paddress, size_t size){
 		vus_free(vaddress, size);
 		return 0;
 	}
+	// (it could be a device's own memory, which nobody else would be given anyway)
+	const bool keep = phys_is_ram(paddress) && process_keep(running_proc(), vaddress, paddress, size);
 	for(size_t i = 0; i < size; i += PAGE_SIZE){
 		paging_map(vaddress + i, paddress + i, USER_MODE | WRITABLE | PRESENT);
-		phys_free(paddress + i); // the mapping keeps it now
+		if(!keep){
+			phys_free(paddress + i); // the mapping keeps it now
+		}
 	}
 	running_proc()->tied |= tied_memory;
 	return vaddress;
