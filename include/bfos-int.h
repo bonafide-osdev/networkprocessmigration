@@ -8,6 +8,17 @@
 // until something first waits for it. false: it isn't one that a program can wait for
 bool wait_irq( pointer irq );
 
+// What a device has to write, and where, to cause an IRQ without a wire for it. (The C library has this too)
+#define WIRED_IRQS 16 // those from here on are only for this
+#define MESSAGE_IRQS 64
+struct irq_msg {
+	u64 address;
+	u32 data;
+	u32 zero;
+};
+// false: it isn't one of those, or this machine can't do it
+bool irq_message( pointer irq , struct irq_msg *message );
+
 typedef void (*kernel_irq_handler)(u8 irq);
 bool int_init(void);
 bool int_init_mm(void);

@@ -58,6 +58,9 @@ static void __attribute__((section("init"))) apic_config(void){ // setup the api
 	idt_enable_kernel_mode(APIC_LINT1_INT);
 	idt_enable_kernel_mode(APIC_ERROR_INT);
 	idt_enable_kernel_mode(APIC_SPURIOUS_INT);
+	for(int i = 0; i < MESSAGE_IRQS; i++){
+		idt_enable_kernel_mode(MESSAGE_INT + i);
+	}
 	apic_write(APIC_SIVR, 0x100 | APIC_SPURIOUS_INT); // enable the apic and connect to its idt entry
 
 	// apic_write(APIC_LVT_T, 0xf0); // connects the timer to 0xf0 (we dont use this yet)

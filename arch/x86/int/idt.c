@@ -133,6 +133,9 @@ u32 interrupt_handler(u32 stack) {
 		// (one that hasn't run yet goes first. When devices share an IRQ, a driver that it isn't for
 		// waits again, and it comes again at once: the driver that it is for has to run to stop it)
 		switch_threads = has_run;
+	} else if(current_int >= MESSAGE_INT && current_int < MESSAGE_INT + MESSAGE_IRQS){
+		irq_handler(current_int - MESSAGE_INT + WIRED_IRQS);
+		switch_threads = true;
 	} else if(current_int >= 0x40 && current_int < 0x80){
 		arch_syscall();
 	} else switch(current_int){

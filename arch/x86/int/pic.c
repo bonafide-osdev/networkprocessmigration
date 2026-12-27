@@ -6,7 +6,6 @@
 #include "bfos-all.h"
 #include "local.h"
 
-#define IRQS 16
 kernel_irq_handler irq_handlers[IRQS];
 static thread_queue_t irq_queue[IRQS]; // what's waiting for each one
 static bool irq_missed[IRQS]; // there's been one, when nothing was
@@ -29,7 +28,7 @@ static void __attribute__((section("init"))) find_level_irqs(void){
 }
 
 bool irq_is_level(u8 irq){
-	return irq < IRQS && (level_irqs & (1 << irq)) != 0;
+	return irq < WIRED_IRQS && (level_irqs & (1 << irq)) != 0;
 }
 
 static void pic_reset(void){
@@ -37,7 +36,9 @@ static void pic_reset(void){
 	outportb(0xA0,0x20);
 }
 
+// (one that's a message doesn't have a wire to turn off, but the device only sends each one once)
 static void mask_irq(u8 irq) {
+	if(irq >= WIRED_IRQS) return;
 	if(!use_pic){
 		ioapic_intoff(irq);
 	}else{
@@ -49,6 +50,7 @@ static void mask_irq(u8 irq) {
 }
 
 static void unmask_irq(u8 irq) {
+	if(irq >= WIRED_IRQS) return;
 	if(use_pic){
 		if (irq < 8)
 			outportb(0x21, inportb(0x21) & ~(1 << irq));
@@ -62,6 +64,9 @@ static void unmask_irq(u8 irq) {
 void irq_handler(u32 irq) {
 	if(irq_handlers[irq] == NULL){ // (or it's the kernel's)
 		bool missed = (irq_queue[irq].first == NULL);
+		if(!irq_wanted[irq] && !irq_missed[irq]){ // (say so once)
+			debug_printf("Got IRQ %i, which nothing has waited for\n", irq);
+		}
 		if(missed || irq_is_level(irq)){
 			// It's off until something waits for it again, as a device can keep
 			// asking until it's dealt with. (The ioapic forgets those that come
@@ -71,9 +76,6 @@ void irq_handler(u32 irq) {
 		}
 		// (A driver that's busy with the last one will ask again: a keyboard's arrow keys send
 		// two codes, for one)
-		if(!irq_wanted[irq]){
-			debug_printf("Got IRQ %i, which nothing has waited for\n", irq);
-		}
 		wake_threads_first(&irq_queue[irq]); // (just the once: they wait again)
 	}
 	if(use_pic)
@@ -141,6 +143,7 @@ void set_kernel_irq(u8 irq, kernel_irq_handler proc) {
 
 bool wait_irq(pointer irq){
 	if(irq == 0 || irq >= IRQS || irq_handlers[irq] != NULL) return false; // (it's the kernel's)
+	if(irq >= WIRED_IRQS && use_pic) return false; // (they go to the apic)
 	running_proc()->tied |= tied_irq;
 	irq_wanted[irq] = true;
 	unmask_irq(irq);
@@ -149,5 +152,15 @@ bool wait_irq(pointer irq){
 	}else{
 		wait_on(&irq_queue[irq]);
 	}
+	return true;
+}
+
+#define MESSAGE_ADDRESS 0xFEE00000 // (whichever address the apic's registers have been moved to)
+
+bool irq_message(pointer irq, struct irq_msg *message){
+	if(use_pic || irq < WIRED_IRQS || irq >= IRQS) return false;
+	message->address = MESSAGE_ADDRESS | (system.cpu[0].apic_id << 12);
+	message->data = MESSAGE_INT + irq - WIRED_IRQS;
+	message->zero = 0;
 	return true;
 }

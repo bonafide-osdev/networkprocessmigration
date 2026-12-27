@@ -20,7 +20,9 @@ void disable_pic(void); // for when the IO APIC gets the IRQs
 bool pit_init(void);
 bool irq_is_level(u8 irq); // does it last until the device has been dealt with ?
 
-extern kernel_irq_handler irq_handlers[16];
+#define IRQS (WIRED_IRQS + MESSAGE_IRQS)
+#define MESSAGE_INT 0x90 // the interrupts from here on are the IRQs that don't have a wire
+extern kernel_irq_handler irq_handlers[IRQS];
 extern bool use_pic;
 
 /* apic stuff */

@@ -242,6 +242,9 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 41: // memory_unused( );
 			return phys_unused();
 			break;
+		case 42: // irq_message( irq , message );
+			return check_addr(b , sizeof(struct irq_msg)) && irq_message( a , (struct irq_msg *)b );
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;
