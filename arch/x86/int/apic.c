@@ -184,7 +184,7 @@ int __attribute__((section("init"))) apic_wakeup_AP_via_INIT(u8 phys_apicid,poin
 }
 
 bool __attribute__((section("init"))) apic_init(void){
-	if(!apic_find()){
+	if(!cpuid_check_flag(9) || !apic_find()){ // (the BIOS can say that there's one when it's off)
 		debug_printf("No APIC found so SMP will be broken if we carry on\n");
 		return false;
 	}
