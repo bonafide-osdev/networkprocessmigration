@@ -72,9 +72,18 @@ typedef struct device_memory_s {
 	size_t size;
 } device_memory;
 
+// What a process can be allowed to do. (The loader can do all of it, and gives the drivers what they need)
+enum process_rights {
+	right_hardware = 1, // use physical memory, I/O ports and IRQs
+	right_modules = 2, // read what the boot loader loaded
+	right_machines = 4, // connect this machine to others
+	right_all = 7
+};
+
 typedef struct process_s {
 	enum proc_priority priority; // my priority
 	pointer page_directory; // where my page directory at ? (physical location)
+	u32 rights; // what i can do (process_rights): it's the same from when i have a thread
 	size_t rtc; // how many threads do i have ?
 	thread_t **thread; // my threads
 	size_t pages; // Amount of virtual memory used by this process
@@ -129,6 +138,7 @@ void set_description( process_t *p , const char *description ); // (only its fir
 cap_id process_create( bool force_local , pointer machine_type , size_t mt_size , bool again );
 bool process_map( cap_id cap , pointer start , pointer lstart , size_t size , bool read_only , bool again );
 bool process_thread_create( cap_id cap , pointer start , pointer stack , bool again );
+bool process_allow( cap_id cap , pointer rights ); // (process_rights)
 
 // A process ends when its last thread does: the caps and memory that it has are freed.
 // It's deleted once there are no caps for it either. (Both of those are a bit later, by

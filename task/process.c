@@ -91,6 +91,23 @@ void process_kill( process_t *p ){
 	process_unuse(p);
 }
 
+// Let a process do some of what this one can (so whoever makes one decides, and nobody can get more than they have). It
+// can't have started yet: a thread keeps what it's made with. Nor can it be on another machine
+bool process_allow( cap_id cap , pointer rights ){
+	if(cap_far_process(cap) != NULL || (rights & ~running_proc()->rights) != 0){
+		return false;
+	}
+	process_t *p = running_proc()->caps->table[cap.split.index].info.process;
+	if(p->rtc != 0){
+		return false;
+	}
+	p->rights |= rights;
+	if(rights & right_hardware){
+		p->tied |= tied_ports; // (its threads can use them without asking)
+	}
+	return true;
+}
+
 bool process_destroy( cap_id cap ){
 	if(cap_far_process(cap) != NULL){
 		net_process_kill(cap);
