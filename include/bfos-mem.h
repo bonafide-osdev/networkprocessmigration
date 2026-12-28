@@ -34,7 +34,7 @@ __asm__ volatile(
 	"stosb\n"
 	"2:"
 	: "=&c" (d0), "=&D" (d1)
-	:"a" (c), "q" (count), "0" (count/4), "1" ((long) s)
+	:"a" ((c & 0xFF) * 0x01010101), "q" (count), "0" (count/4), "1" ((long) s)
 	:"memory");
 return (s);	
 }
