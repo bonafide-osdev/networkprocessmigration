@@ -74,6 +74,9 @@ void entry(void){
 		debug_printf("Loading module %s\n", mb_module->name);
 		/* ### - it stops running somewhere between here */
 		process_t *p = arch_process_create(false);
+		if(p != NULL){
+			p->rights = right_all;
+		}
 		unsigned int *image = (unsigned int *)mb_module->module_start;
 		cap_t *c = arch_thread_create(p, image[5], 0);
 		if(c == NULL){

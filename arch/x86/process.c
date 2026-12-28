@@ -5,6 +5,8 @@
 
 #include "bfos-all.h"
 #include "local.h"
+
+#define EFLAGS_PORTS 0x3000 // it can use the I/O ports (and turn interrupts off)
 #include "int/local.h"
 
 void thread_load(thread_t *t){
@@ -151,7 +153,7 @@ cap_t *arch_thread_create(process_t *p, pointer start, pointer stack){
 		r(es) = 0x23;
 		r(fs) = 0x23;
 		r(gs) = 0x23;
-		r(eflags) = 0x3202;
+		r(eflags) = 0x202 | ((p->rights & right_hardware) ? EFLAGS_PORTS : 0);
 		r(ss) = 0x23;
 		r(eip) = start;
 		r(esp) = stack;
@@ -189,6 +191,7 @@ thread_t *arch_thread_load(process_t *p, const thread_saved_t *from){
 	t->process = p;
 	t->lock = initial_lock;
 	t->kernel_stack = from->registers;
+	t->kernel_stack.eflags &= ~EFLAGS_PORTS; // (nothing that moves has that right)
 	t->user_stack = from->registers.esp; // (only the kernel's own use this)
 	add_thread(p, t, list);
 	return t;

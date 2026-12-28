@@ -67,6 +67,10 @@ typedef struct task_fpu_s {
 	bool has_fpu; \
 	task_fpu_t fpu; // (if it's used it)
 
+// Programs print to this I/O port, which only bochs and qemu have
+#define DEBUG_PORT 0xE9
+#define TSS_PORTS (DEBUG_PORT / 8 + 2) // (the last byte has to be all 1s)
+
 typedef struct tss_s {
 	u32 prev;
 	u32 esp0;
@@ -94,8 +98,9 @@ typedef struct tss_s {
 	u32 gs;
 	u32 LDT;
 	unsigned short trap;
-  unsigned short IO_map;
-} tss_t;
+	unsigned short IO_map; // where ports is
+	unsigned char ports[TSS_PORTS]; // a bit for each I/O port: 0 is that any program can use it. (After the end is none of them)
+} __attribute__ ((packed)) tss_t;
 
 typedef struct{
 	unsigned short limit1;

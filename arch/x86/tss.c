@@ -8,6 +8,8 @@
 
 static void set_tss(void * tss, unsigned processor) {
 	u32 tss_ptr = (u32)tss;
+	tss_area[processor].limit1 = sizeof(tss_t) - 1; // (what's after ports would be part of it too)
+	tss_area[processor].gran_lim2 = 0;
 	tss_area[processor].base3 = tss_ptr & 0xFFFF;
 	tss_area[processor].base2 = (tss_ptr >> 16) & 0xFF;
 	tss_area[processor].base1 = (tss_ptr >> 24) & 0xFF;
@@ -51,7 +53,10 @@ bool __attribute__((section("init"))) init_tss(void){
 	tsspoint->fs = 0x23;
 	tsspoint->gs = 0x23;
 	tsspoint->LDT = 0x0000;
-	tsspoint->IO_map = 0;
+	// (what has EFLAGS_PORTS can use all of them)
+	tsspoint->IO_map = __builtin_offsetof(tss_t, ports);
+	memset(tsspoint->ports, 0xFF, sizeof(tsspoint->ports));
+	tsspoint->ports[DEBUG_PORT / 8] &= ~(1 << DEBUG_PORT % 8);
 
 	set_tss(tsspoint, my_cpu_id());
 	load_tss(my_cpu_id());

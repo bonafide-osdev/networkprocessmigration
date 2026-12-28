@@ -18,6 +18,10 @@ static bool check_caps(pointer address, pointer count){
 
 // A thread that has to wait for a message does the same system call again once it's awake,
 // with the same registers. ('again' says so: that's all that there is to remember)
+static bool allowed(enum process_rights right){
+	return (running_proc()->rights & right) != 0;
+}
+
 pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, pointer e){
 	bool again = running_thread()->again;
 	running_thread()->again = false;
@@ -33,7 +37,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			}
 			break;
 		case 2: // palloc ( address , size )
-			return paging_grab_range( a , b );
+			return allowed(right_hardware) ? paging_grab_range( a , b ) : 0;
 			break;
 		case 3: // virt_copy ( src , dest , size );
 			if( check_addr(a , c) && check_addr(b , c) ){
@@ -43,14 +47,14 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			}
 			break;
 		case 4: // get_module_name ( index , name , name_length , module_size )
-			if( check_addr(b , c) && check_addr(d , sizeof(size_t)) ){
+			if( allowed(right_modules) && check_addr(b , c) && check_addr(d , sizeof(size_t)) ){
 				return module_details( a , b , c , d );
 			} else {
 				return false;
 			}
 			break;
 		case 5: // map_module ( index , address , size );
-			if( check_addr(b , c) ){
+			if( allowed(right_modules) && check_addr(b , c) ){
 				return module_map( a , b , c );
 			} else {
 			 	return false;
@@ -182,13 +186,13 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			}
 			break;
 		case 26: // grab_ioports( start , size );
-			return io_grab_ports( a , b );
+			return allowed(right_hardware) && io_grab_ports( a , b );
 			break;
 		case 27: // release_ioports( start , size );
 			return io_release_ports( a , b );
 			break;
 		case 28: // wait_irq( irq );
-			return wait_irq( a );
+			return allowed(right_hardware) && wait_irq( a );
 			break;
 		case 29: // get_time( *time );
 			if( check_addr(a , sizeof(time_t)) ){
@@ -219,7 +223,7 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			return true;
 			break;
 		case 34: // net_connect( );
-			return net_connect().id;
+			return allowed(right_machines) ? net_connect().id : 0;
 			break;
 		case 35: // net_machine_up( machine , name , our_name );
 			return net_machine_up( a , b , c ).id;
@@ -243,7 +247,10 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 			return phys_unused();
 			break;
 		case 42: // irq_message( irq , message );
-			return check_addr(b , sizeof(struct irq_msg)) && irq_message( a , (struct irq_msg *)b );
+			return allowed(right_hardware) && check_addr(b , sizeof(struct irq_msg)) && irq_message( a , (struct irq_msg *)b );
+			break;
+		case 43: // process_allow( cap , rights );
+			return check_cap(a , process_cap_t) && process_allow( (cap_id){ a } , b );
 			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
