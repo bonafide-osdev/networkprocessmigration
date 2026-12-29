@@ -15,7 +15,7 @@ void __attribute__((section("init"))) debug_serial(void)
 	outportb(serial_port + 3 , 0x80);	/* SET DLAB ON */
 	
 	/* Set Baud rate - Divisor Latch Low Byte */
-	outportb(serial_port + 0 , 0x03); /* Default = 38,400 BPS */
+	outportb(serial_port + 0 , 0x01); /* 115,200 BPS, as initldr and GRUB have */
 		
 	outportb(serial_port + 1 , 0x00);	/* Set Baud rate - Divisor Latch High Byte */
 	outportb(serial_port + 3 , 0x03);	/* 8 Bits, No Parity, 1 Stop Bit */
