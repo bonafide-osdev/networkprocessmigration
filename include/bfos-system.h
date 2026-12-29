@@ -1,6 +1,6 @@
 //              ---- bfos-system.h ----
 // this source code (making up part of the NPM kernel)
-// is copyright 2006 ScottNZ LTD, ALL RIGHTS RESERVED
+// is copyright 2006 Scott Parlane, ALL RIGHTS RESERVED
 // this code is covered by the BGL (BFOS Global License)
 
 // the one struct that tells us where EVERYTHING is and ALL about it
