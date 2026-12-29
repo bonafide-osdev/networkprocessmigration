@@ -8,6 +8,21 @@
 
 u32 *kernel_pd = 0x0;
 
+#define MSR_PAT 0x277 // what a page's flags say about caching: 8 bits for each of the 8 that they can be
+#define WRITE_THROUGH 8 // (a page's flag, which is the second of those. Nothing else uses it)
+#define PAT_SECOND 0xFF00
+#define PAT_COMBINING 0x0100 // (what that is once it's been changed)
+static pointer combining_flag; // (0: this processor can't do that)
+
+static void init_combining(void){
+	if(cpuid_check_flag(16)){
+		u32 low, high;
+		__asm__ volatile("rdmsr" : "=a"(low), "=d"(high) : "c"(MSR_PAT));
+		__asm__ volatile("wrmsr" : : "a"((low & ~PAT_SECOND) | PAT_COMBINING), "d"(high), "c"(MSR_PAT));
+		combining_flag = WRITE_THROUGH;
+	}
+}
+
 bool __attribute__((section("init"))) paging_init(void){
 	u32 *page_directory = (u32 *)phys_alloc_pre();
 	u32 *page_table;
@@ -47,6 +62,7 @@ bool __attribute__((section("init"))) init_ap_paging(void){
 	if(kernel_pd != 0x0){
 		write_cr3((pointer)kernel_pd);
 		init_paging_asm();
+		init_combining();
 		return true;
 	}else{
 		debug_printf("ERROR: kernel_pd not ready!!!!\n");
@@ -85,6 +101,7 @@ bool __attribute__((section("init"))) paging_init_mm(void){
 		}
 	}
 	write_cr3((pointer)kernel_pd);
+	init_combining();
 	for(i = 0; i < 2; i++){
 		window[i] = virt_valloc(PAGE_SIZE);
 	}
@@ -298,7 +315,7 @@ void paging_free_dir(pointer page_directory){
 	phys_free(page_directory);
 }
 
-pointer paging_grab_range(pointer paddress, size_t size){
+pointer paging_grab_range(pointer paddress, size_t size, bool combining){
 	pointer vaddress = vus_alloc(size);
 	if(vaddress == 0){
 		return 0;
@@ -310,7 +327,7 @@ pointer paging_grab_range(pointer paddress, size_t size){
 	// (it could be a device's own memory, which nobody else would be given anyway)
 	const bool keep = phys_is_ram(paddress) && process_keep(running_proc(), vaddress, paddress, size);
 	for(size_t i = 0; i < size; i += PAGE_SIZE){
-		paging_map(vaddress + i, paddress + i, USER_MODE | WRITABLE | PRESENT);
+		paging_map(vaddress + i, paddress + i, USER_MODE | WRITABLE | PRESENT | (combining ? combining_flag : 0));
 		if(!keep){
 			phys_free(paddress + i); // the mapping keeps it now
 		}

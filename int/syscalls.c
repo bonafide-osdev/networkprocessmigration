@@ -36,8 +36,8 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 				return false;
 			}
 			break;
-		case 2: // palloc ( address , size )
-			return allowed(right_hardware) ? paging_grab_range( a , b ) : 0;
+		case 2: // palloc ( address , size , combining )
+			return allowed(right_hardware) ? paging_grab_range( a , b , c == 1 ) : 0;
 			break;
 		case 3: // virt_copy ( src , dest , size );
 			if( check_addr(a , c) && check_addr(b , c) ){

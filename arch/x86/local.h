@@ -16,6 +16,7 @@ void write_cr0(u32 cr0);
 void clear_ts(void); // let the FPU be used
 u32 read_cr4(void);
 void write_cr4(u32 cr4);
+bool cpuid_check_flag(u8 id); // does the processor have the feature that's bit 'id' of edx ?
 void pagefault_handler(void);
 
 extern u32 tss_offset;

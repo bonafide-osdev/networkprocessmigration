@@ -8,8 +8,9 @@
 bool check_addr(pointer address, size_t size);
 pointer vus_alloc(size_t size);
 bool vus_free(pointer address, size_t size); // false: it isn't all allocated
-// Get a range of physical memory that nothing else has, and where it's mapped (or 0)
-pointer paging_grab_range(pointer paddress, size_t size);
+// Get a range of physical memory that nothing else has, and where it's mapped (or 0). combining: it's a screen's
+// memory, so what's written can wait, to go with what's next to it
+pointer paging_grab_range(pointer paddress, size_t size, bool combining);
 // Map a range of virtual memory in a second place
 bool paging_copy_range(pointer vto, pointer vfrom, size_t size);
 

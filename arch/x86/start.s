@@ -21,16 +21,23 @@ extern next_kstack
 extern end_cpu_bss
 
 ; OK, here comes GRUB...
+HEADER_FLAGS equ 0x10007 ; (modules on pages, the memory, the screen, and the addresses are here)
+
 segment .mb_header
 multiboot_header:
 dd 0x1BADB002
-dd 0x10003
-dd 0 - 0x1BADB002 - 0x10003
+dd HEADER_FLAGS
+dd 0 - 0x1BADB002 - HEADER_FLAGS
 dd multiboot_header
 dd 0x100000
 dd edata
 dd end
 dd start
+; The screen: text, unless GRUB's gfxpayload says something else (we can use both)
+dd 1
+dd 80
+dd 25
+dd 0
 
 segment .text
 
