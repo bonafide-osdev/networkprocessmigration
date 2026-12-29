@@ -24,6 +24,7 @@ static void __attribute__((section("init"))) ends_at(pointer address, size_t siz
 
 // (paging isn't on yet, so all of that can be read, wherever it is)
 bool __attribute__((section("init"))) phys_init_first(pointer *mapped){
+	multiboot_add_screen();
 	boot_first = ((pointer)boot_phys + PAGE_SIZE - 1) & PAGE_MASK;
 	boot_used = 0; // none allocated yet
 	boot_end = 0;
