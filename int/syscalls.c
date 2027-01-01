@@ -252,6 +252,9 @@ pointer syscall_do(pointer id, pointer a, pointer b, pointer c, pointer d, point
 		case 43: // process_allow( cap , rights );
 			return check_cap(a , process_cap_t) && process_allow( (cap_id){ a } , b );
 			break;
+		case 44: // random_bytes( to , size );
+			return b <= RANDOM_MAX && check_addr(a , b) && random_bytes( (u8 *)a , b );
+			break;
 		default: 
 			debug_printf("DIDNT understand %i\n",id);
 			return false;

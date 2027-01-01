@@ -2,7 +2,7 @@
 # depends on the processor in arch/. The kernel's parts are each in a directory
 # (svn linked each into one object)
 ARCH = x86
-C_CODE = main.c debug.c system.c multiboot.c time.c \
+C_CODE = main.c random/main.c debug.c system.c multiboot.c time.c \
 	task/task_main.c task/process.c task/queue.c task/thread.c task/move.c \
 	int/int_main.c int/syscalls.c io/io_main.c \
 	ip/ip_main.c ip/ipc.c ip/ipmm.c cap/cap_main.c \
