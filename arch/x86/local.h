@@ -17,6 +17,9 @@ void clear_ts(void); // let the FPU be used
 u32 read_cr4(void);
 void write_cr4(u32 cr4);
 bool cpuid_check_flag(u8 id); // does the processor have the feature that's bit 'id' of edx ?
+void cpuid_random_init(void); // start making random numbers
+void cpuid_random_event(u8 irq); // a device has interrupted, so there's more to make them from
+void cpuid_random_tick(void); // the clock has ticked
 void pagefault_handler(void);
 
 extern u32 tss_offset;

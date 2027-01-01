@@ -4,6 +4,7 @@
 // this code is covered by the BGL (BFOS Global License)
 
 #include "bfos-all.h"
+#include "../local.h"
 #include "local.h"
 
 kernel_irq_handler irq_handlers[IRQS];
@@ -63,6 +64,7 @@ static void unmask_irq(u8 irq) {
 
 void irq_handler(u32 irq) {
 	if(irq_handlers[irq] == NULL){ // (or it's the kernel's)
+		cpuid_random_event(irq);
 		bool missed = (irq_queue[irq].first == NULL);
 		if(!irq_wanted[irq] && !irq_missed[irq]){ // (say so once)
 			debug_printf("Got IRQ %i, which nothing has waited for\n", irq);
@@ -77,6 +79,8 @@ void irq_handler(u32 irq) {
 		// (A driver that's busy with the last one will ask again: a keyboard's arrow keys send
 		// two codes, for one)
 		wake_threads_first(&irq_queue[irq]); // (just the once: they wait again)
+	}else if(irq == 0){
+		cpuid_random_tick();
 	}
 	if(use_pic)
 		pic_reset();
@@ -92,6 +96,7 @@ bool __attribute__((section("init"))) pic_init(void) {
 	int i;
 	use_pic = true;
 	find_level_irqs();
+	cpuid_random_init();
 	// Program the PIC
 	outportb(0x20, 0x11);
 	outportb(0xa0, 0x11);
